@@ -1,63 +1,98 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
-import ContractorTabs from "./ContractorTabs";
-import { formatCompanyFields } from "@/lib/utils/formatters";
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type ChangeEvent,
+  type DragEvent,
+} from "react";
 
-interface LoadedPrefs {
-  userPrefs: Record<string, unknown> | null;
-  companyPrefs: Record<string, unknown> | null;
-}
+import Image from "next/image";
+import Link from "next/link";
+
+import {
+  Building2,
+  MapPin,
+  Users,
+  HardHat,
+  ImageIcon,
+  FileText,
+  CalendarDays,
+  CloudUpload,
+  Save,
+  Info,
+} from "lucide-react";
+
+import ContractorTabs, {
+  type ContractorField,
+} from "./ContractorTabs";
+
+import {
+  CompanyHero,
+  CompanyCard,
+} from "../CompanyUI";
+
+// ============================================================
+// TYPES
+// ============================================================
 
 interface CompanyForEdit {
-    id: string;
-    name: string;
-    email: string | null;
-    phone: string | null;
-    website: string | null;
-  
-    address: string | null;
-    addressStreet: string | null;
-    addressCity: string | null;
-    addressState: string | null;
-    addressZip: string | null;
-  
-    licenseNumber: string | null;
-    qualifierName: string | null;
-    descOfImprov: string | null;
-    businessTaxReceipt: string | null;
-  
-    roofingLicenseNumber: string | null;
-    roofingQualifierName: string | null;
-    roofingDescOfImprov: string | null;
-    roofingBusinessTaxReceipt: string | null;
+  id: string;
+  name: string;
+  companyCode: string;
 
-    mechanicalLicenseNumber: string | null;
-    mechanicalQualifierName: string | null;
-    mechanicalDescOfImprov: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
 
-    electricLicenseNumber: string | null;
-    electricQualifierName: string | null;
-    electricDescOfImprov: string | null;
+  address: string | null;
+  addressStreet: string | null;
+  addressCity: string | null;
+  addressState: string | null;
+  addressZip: string | null;
 
-    companyContactName: string | null;
-    companyContactPhone: string | null;
-    companyContactEmail: string | null;
-  
-    logoUrl: string | null;
-    companyCode: string;
-    createdAt: Date;
-    updatedAt: Date;
-  }
-  
-  interface Props {
-    company: CompanyForEdit;
-    prefs: LoadedPrefs;
-  }
+  licenseNumber: string | null;
+  qualifierName: string | null;
+  descOfImprov: string | null;
+  businessTaxReceipt: string | null;
 
-export default function EditCompanyClient({ company, prefs }: Props) {
-  const [formData, setFormData] = useState({
+  roofingLicenseNumber: string | null;
+  roofingQualifierName: string | null;
+  roofingDescOfImprov: string | null;
+  roofingBusinessTaxReceipt: string | null;
+
+  mechanicalLicenseNumber: string | null;
+  mechanicalQualifierName: string | null;
+  mechanicalDescOfImprov: string | null;
+
+  electricLicenseNumber: string | null;
+  electricQualifierName: string | null;
+  electricDescOfImprov: string | null;
+
+  companyContactName: string | null;
+  companyContactPhone: string | null;
+  companyContactEmail: string | null;
+
+  logoUrl: string | null;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface Props {
+  company: CompanyForEdit;
+
+  // Preserved for compatibility with edit/page.tsx.
+  prefs: unknown;
+}
+
+// ============================================================
+// FORM DATA
+// ============================================================
+
+function initialFormData(company: CompanyForEdit) {
+  return {
     name: company.name ?? "",
     email: company.email ?? "",
     phone: company.phone ?? "",
@@ -68,285 +103,713 @@ export default function EditCompanyClient({ company, prefs }: Props) {
     addressState: company.addressState ?? "",
     addressZip: company.addressZip ?? "",
 
-    // Window / Door Contractor
-    licenseNumber: company.licenseNumber ?? "",
-    qualifierName: company.qualifierName ?? "",
-    descOfImprov: company.descOfImprov ?? "",
-    businessTaxReceipt: company.businessTaxReceipt ?? "",
+    businessTaxReceipt:
+      company.businessTaxReceipt ?? "",
 
-    // Roofing Contractor
-    roofingLicenseNumber: company.roofingLicenseNumber ?? "",
-    roofingQualifierName: company.roofingQualifierName ?? "",
-    roofingDescOfImprov: company.roofingDescOfImprov ?? "",
-    roofingBusinessTaxReceipt: company.roofingBusinessTaxReceipt ?? "",
+    licenseNumber:
+      company.licenseNumber ?? "",
 
-    mechanicalLicenseNumber: company.mechanicalLicenseNumber ?? "",
-    mechanicalQualifierName: company.mechanicalQualifierName ?? "",
-    mechanicalDescOfImprov: company.mechanicalDescOfImprov ?? "",
+    qualifierName:
+      company.qualifierName ?? "",
 
-    electricLicenseNumber: company.electricLicenseNumber ?? "",
-    electricQualifierName: company.electricQualifierName ?? "",
-    electricDescOfImprov: company.electricDescOfImprov ?? "",
+    descOfImprov:
+      company.descOfImprov ?? "",
 
-    companyContactName: company.companyContactName ?? "",
-    companyContactPhone: company.companyContactPhone ?? "",
-    companyContactEmail: company.companyContactEmail ?? "",
+    roofingLicenseNumber:
+      company.roofingLicenseNumber ?? "",
 
-    // Logo file
-    logo: null as File | null,
-  });
+    roofingQualifierName:
+      company.roofingQualifierName ?? "",
 
-  async function handleSave(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+    roofingDescOfImprov:
+      company.roofingDescOfImprov ?? "",
 
-    const formatted = formatCompanyFields(formData, {
-        addressFormat: (prefs.companyPrefs?.defaultAddressFormat as "usps" | "full") ?? "usps",
-        addressCase: (prefs.companyPrefs?.defaultAddressCase as "title" | "upper") ?? "title",
-        nameFormat: (prefs.companyPrefs?.defaultNameFormat as "first-last" | "last-first") ?? "first-last",
-        nameCase: (prefs.companyPrefs?.defaultNameCase as "title" | "upper") ?? "title",
-        phoneFormat: (prefs.companyPrefs?.defaultPhoneFormat as "parentheses" | "dashes") ?? "parentheses",
-        documentFont: (prefs.companyPrefs?.defaultDocumentFont as "inter" | "roboto" | "times" | "georgia") ?? "inter",
-      });
+    roofingBusinessTaxReceipt:
+      company.roofingBusinessTaxReceipt ?? "",
 
-    const res = await fetch("/api/company/update", {
-      method: "POST",
-      body: JSON.stringify(formatted),
-      headers: { "Content-Type": "application/json" },
-    });
+    mechanicalLicenseNumber:
+      company.mechanicalLicenseNumber ?? "",
 
-    if (res.ok) {
-      window.location.href = "/dashboard/company";
-    }
-  }
+    mechanicalQualifierName:
+      company.mechanicalQualifierName ?? "",
 
-  return (
-    <div className="page-container space-y-[var(--section-gap)]">
-      <h1 className="text-2xl-d font-bold">Edit Company Info</h1>
+    mechanicalDescOfImprov:
+      company.mechanicalDescOfImprov ?? "",
 
-      <form onSubmit={handleSave} className="space-y-[var(--section-gap)]">
-        <Section title="Company Info" id="company-info-section">
-          {company.logoUrl && (
-            <div className="mb-[var(--block-gap)]">
-              <p className="text-sm-d font-medium text-gray-800 mb-[calc(var(--block-gap)*0.5)]">
-                Current Logo
-              </p>
-              <Image
-                src={company.logoUrl}
-                alt="Company Logo"
-                width={200}
-                height={200}
-                className="h-[calc(var(--row-height)*2)] w-auto rounded border object-contain"
-              />
-            </div>
-          )}
+    electricLicenseNumber:
+      company.electricLicenseNumber ?? "",
 
-          <InputFile
-            label="Upload New Logo"
-            name="logo"
-            onChange={(file) => setFormData({ ...formData, logo: file })}
-          />
+    electricQualifierName:
+      company.electricQualifierName ?? "",
 
-          <Input
-            label="Company Name"
-            name="name"
-            value={formData.name}
-            onChange={(e) =>
-              setFormData({ ...formData, name: e.target.value })
-            }
-          />
-          <Input
-            label="Business Tax Receipt Number"
-            name="businessTaxReceipt"
-            value={formData.businessTaxReceipt}
-            onChange={(e) =>
-              setFormData({ ...formData, businessTaxReceipt: e.target.value })
-              }
-            />
+    electricDescOfImprov:
+      company.electricDescOfImprov ?? "",
 
-          <Input
-            label="Email"
-            name="email"
-            value={formData.email}
-            onChange={(e) =>
-              setFormData({ ...formData, email: e.target.value })
-            }
-          />
+    companyContactName:
+      company.companyContactName ?? "",
 
-          <Input
-            label="Phone"
-            name="phone"
-            value={formData.phone}
-            onChange={(e) =>
-              setFormData({ ...formData, phone: e.target.value })
-            }
-          />
+    companyContactPhone:
+      company.companyContactPhone ?? "",
 
-          <Input
-            label="Website"
-            name="website"
-            value={formData.website}
-            onChange={(e) =>
-              setFormData({ ...formData, website: e.target.value })
-            }
-          />
-        </Section>
-
-        <Section title="Address Info" id="company-address-section">
-          <Input
-            label="Street"
-            name="addressStreet"
-            value={formData.addressStreet}
-            onChange={(e) =>
-              setFormData({ ...formData, addressStreet: e.target.value })
-            }
-          />
-
-          <Input
-            label="City"
-            name="addressCity"
-            value={formData.addressCity}
-            onChange={(e) =>
-              setFormData({ ...formData, addressCity: e.target.value })
-            }
-          />
-
-          <Input
-            label="State"
-            name="addressState"
-            value={formData.addressState}
-            onChange={(e) =>
-              setFormData({ ...formData, addressState: e.target.value })
-            }
-          />
-
-          <Input
-            label="Zip"
-            name="addressZip"
-            value={formData.addressZip}
-            onChange={(e) =>
-              setFormData({ ...formData, addressZip: e.target.value })
-            }
-          />
-        </Section>
-
-        <Section title="Company Contact" id="company-contact-section">
-          <Input
-            label="Contact Name"
-            name="companyContactName"
-            value={formData.companyContactName}
-            onChange={(e) =>
-              setFormData({ ...formData, companyContactName: e.target.value })
-            }
-          />
-
-          <Input
-            label="Contact Phone"
-            name="companyContactPhone"
-            value={formData.companyContactPhone}
-            onChange={(e) =>
-              setFormData({ ...formData, companyContactPhone: e.target.value })
-            }
-          />
-
-          <Input
-           label="Contact Email"
-            name="companyContactEmail"
-            value={formData.companyContactEmail}
-            onChange={(e) =>
-              setFormData({ ...formData, companyContactEmail: e.target.value })
-            }
-          />
-        </Section>
-
-        <Section title="Contractor Info" id="company-contractor-section">
-          <ContractorTabs formData={formData} setFormData={setFormData} />
-        </Section>
-
-        <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end z-50">
-          <button
-            className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-            type="submit"
-            id="btn-company-save"
-          >
-            Save Changes
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+    companyContactEmail:
+      company.companyContactEmail ?? "",
+  };
 }
 
-/* Shared components */
+type CompanyDraft =
+  ReturnType<typeof initialFormData>;
 
-function Section({
-  title,
-  children,
-  id,
-}: {
-  title: string;
-  children: React.ReactNode;
-  id?: string;
-}) {
-  return (
-    <div
-      id={id}
-      className="p-[var(--section-gap)] space-y-[var(--block-gap)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg shadow-sm"
-    >
-      <h2 className="text-lg-d font-semibold text-[var(--text-color)] border-b border-[var(--border-color)] pb-2">
-        {title}
-      </h2>
-      <div className="space-y-[var(--block-gap)]">{children}</div>
-    </div>
-  );
-}
+// ============================================================
+// FORM INPUT
+// ============================================================
 
-function Input({
+function Field({
   label,
   name,
   value,
   onChange,
+  required = false,
+  type = "text",
+  placeholder,
+  readOnly = false,
+  className = "",
 }: {
   label: string;
   name: string;
   value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onChange?: (value: string) => void;
+  required?: boolean;
+  type?: string;
+  placeholder?: string;
+  readOnly?: boolean;
+  className?: string;
 }) {
   return (
-    <div>
-      <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
+    <div className={`ppc-form-field ${className}`}>
+
+      <label htmlFor={`company-${name}`}>
         {label}
+
+        {required && (
+          <span className="text-red-500">
+            {" "}*
+          </span>
+        )}
       </label>
+
       <input
+        id={`company-${name}`}
         name={name}
+        type={type}
+        required={required}
+        readOnly={readOnly}
         value={value}
-        onChange={onChange}
-        className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
+        onChange={(event) =>
+          onChange?.(event.target.value)
+        }
+        placeholder={placeholder}
+        className="ppc-input"
       />
+
     </div>
   );
 }
 
-function InputFile({
-  label,
-  name,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  onChange: (file: File | null) => void;
-}) {
-  return (
-    <div>
-      <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-        {label}
-      </label>
-      <input
-        type="file"
-        name={name}
-        accept="image/*"
-        className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+// ============================================================
+// LOGO CONVERSION
+// ============================================================
+
+async function encodeLogo(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const result = reader.result;
+
+      if (typeof result !== "string") {
+        reject(new Error("Could not read logo."));
+        return;
+      }
+
+      resolve(result.split(",")[1] ?? "");
+    };
+
+    reader.onerror = () => {
+      reject(new Error("Could not read logo."));
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+// ============================================================
+// MAIN COMPONENT
+// ============================================================
+
+export default function EditCompanyClient({
+  company,
+}: Props) {
+  const [formData, setFormData] =
+    useState<CompanyDraft>(() =>
+      initialFormData(company)
+    );
+
+  const [logoFile, setLogoFile] =
+    useState<File | null>(null);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const fileInputRef =
+    useRef<HTMLInputElement>(null);
+
+  // ==========================================================
+  // FIELD UPDATES
+  // ==========================================================
+
+  function updateField(
+    field: keyof CompanyDraft,
+    value: string
+  ) {
+    setFormData((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  }
+
+  function updateContractor(
+    field: ContractorField,
+    value: string
+  ) {
+    setFormData((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  }
+
+  // ==========================================================
+  // LOGO SELECTION
+  // ==========================================================
+
+  function selectLogo(file: File | null) {
+    if (!file) return;
+
+    const accepted = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+    ];
+
+    if (!accepted.includes(file.type)) {
+      setError(
+        "Please select a PNG, JPG, or WebP image."
+      );
+      return;
+    }
+
+    // Base64 JSON uploads must remain small enough for
+    // the existing serverless request pipeline.
+    if (file.size > 3 * 1024 * 1024) {
+      setError("Logo must be 3 MB or smaller.");
+      return;
+    }
+
+    setError("");
+    setLogoFile(file);
+  }
+
+  function handleDrop(
+    event: DragEvent<HTMLDivElement>
+  ) {
+    event.preventDefault();
+
+    selectLogo(
+      event.dataTransfer.files?.[0] ?? null
+    );
+  }
+
+  // ==========================================================
+  // SAVE ALL FORM DATA
+  // ==========================================================
+
+  async function handleSave(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (saving) return;
+
+    setSaving(true);
+    setError("");
+
+    try {
+      // Every contractor field is already present in
+      // formData, including fields from inactive tabs.
+
+      const payload: Record<string, unknown> = {
+        ...formData,
+
+        // Company code remains unchanged.
+        companyCode: company.companyCode,
+      };
+
+      // Only encode and upload a logo when changed.
+
+      if (logoFile) {
+        const encoded = await encodeLogo(logoFile);
+
+        payload.logo = {
+          data: encoded,
+          type: logoFile.type,
+        };
+      }
+
+      // The existing API applies formatting preferences
+      // and maps the values to Prisma Company fields.
+
+      const response = await fetch(
+        "/api/company/update",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!response.ok) {
+        const message = await response.text();
+
+        throw new Error(
+          message ||
+            "Unable to update company information."
+        );
+      }
+
+      // Reload the company page from the server
+      // to show the newly saved Prisma values.
+
+      window.location.assign(
+        "/dashboard/company"
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save company information."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ==========================================================
+  // FIELD HELPER
+  // ==========================================================
+
+  function input(
+    field: keyof CompanyDraft,
+    label: string,
+    options?: {
+      required?: boolean;
+      type?: string;
+      placeholder?: string;
+      className?: string;
+    }
+  ) {
+    return (
+      <Field
+        key={field}
+        name={field}
+        label={label}
+        value={formData[field]}
+        onChange={(value) =>
+          updateField(field, value)
+        }
+        {...options}
       />
+    );
+  }
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
+
+  return (
+    <div className="ppc">
+
+      <CompanyHero editing />
+
+      <form
+        onSubmit={handleSave}
+        data-no-global-autosave="true"
+      >
+
+        <div className="ppc-page-grid">
+
+          {/* ==================================================
+              LEFT COLUMN
+             ================================================== */}
+
+          <div className="ppc-main-column">
+
+            {/* COMPANY INFO */}
+
+            <CompanyCard
+              title="Company Info"
+              icon={Building2}
+              id="company-info-section"
+            >
+
+              <div className="ppc-fields-grid">
+
+                {input(
+                  "name",
+                  "Company Name",
+                  {
+                    required: true,
+                    className: "ppc-field-full",
+                  }
+                )}
+
+                <Field
+                  name="companyCode"
+                  label="Company Code"
+                  value={company.companyCode}
+                  readOnly
+                  required
+                />
+
+                {input(
+                  "businessTaxReceipt",
+                  "Business Tax Receipt"
+                )}
+
+                {input(
+                  "email",
+                  "Email",
+                  { type: "email" }
+                )}
+
+                {input(
+                  "phone",
+                  "Phone",
+                  { type: "tel" }
+                )}
+
+                {input(
+                  "website",
+                  "Website",
+                  {
+                    className: "ppc-field-full",
+                    placeholder: "Enter website (optional)",
+                  }
+                )}
+
+              </div>
+
+            </CompanyCard>
+
+            {/* ADDRESS INFO */}
+
+            <CompanyCard
+              title="Address Info"
+              icon={MapPin}
+              id="company-address-section"
+            >
+
+              <div className="ppc-fields-grid">
+
+                {input(
+                  "addressStreet",
+                  "Street Address",
+                  {
+                    className: "ppc-field-full",
+                  }
+                )}
+
+                {input(
+                  "addressCity",
+                  "City"
+                )}
+
+                {input(
+                  "addressState",
+                  "State"
+                )}
+
+                {input(
+                  "addressZip",
+                  "ZIP",
+                  {
+                    className: "ppc-field-full-mobile",
+                  }
+                )}
+
+              </div>
+
+            </CompanyCard>
+
+            {/* COMPANY CONTACT */}
+
+            <CompanyCard
+              title="Company Contact"
+              icon={Users}
+              id="company-contact-section"
+            >
+
+              <div className="ppc-fields-grid">
+
+                {input(
+                  "companyContactName",
+                  "Contact Name"
+                )}
+
+                {input(
+                  "companyContactPhone",
+                  "Contact Phone",
+                  { type: "tel" }
+                )}
+
+                {input(
+                  "companyContactEmail",
+                  "Contact Email",
+                  {
+                    type: "email",
+                    className: "ppc-field-full",
+                  }
+                )}
+
+              </div>
+
+            </CompanyCard>
+
+            {/* CONTRACTOR INFORMATION */}
+
+            <CompanyCard
+              title="Contractor Info"
+              icon={HardHat}
+              id="company-contractor-section"
+            >
+
+              <ContractorTabs
+                formData={formData}
+                onChange={updateContractor}
+              />
+
+            </CompanyCard>
+
+          </div>
+
+          {/* ==================================================
+              RIGHT COLUMN
+             ================================================== */}
+
+          <div className="ppc-side-column">
+
+            {/* COMPANY ASSETS */}
+
+            <CompanyCard
+              title="Company Assets"
+              icon={ImageIcon}
+            >
+
+              <div className="ppc-form-field">
+
+                <label>
+                  Company Logo
+                </label>
+
+                {company.logoUrl && (
+                  <div className="ppc-current-logo">
+
+                    <Image
+                      src={company.logoUrl}
+                      alt="Current company logo"
+                      width={180}
+                      height={90}
+                      unoptimized
+                      className="max-h-20 w-auto object-contain"
+                    />
+
+                  </div>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={(
+                    event: ChangeEvent<HTMLInputElement>
+                  ) =>
+                    selectLogo(
+                      event.target.files?.[0] ?? null
+                    )
+                  }
+                />
+
+                <div
+                  className="ppc-upload-zone"
+                  onDragOver={(event) =>
+                    event.preventDefault()
+                  }
+                  onDrop={handleDrop}
+                >
+
+                  <CloudUpload size={34} />
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      fileInputRef.current?.click()
+                    }
+                  >
+                    {logoFile
+                      ? logoFile.name
+                      : "Drag & drop a logo, or click to upload"}
+                  </button>
+
+                  <p>
+                    PNG, JPG, or WebP (max 3 MB)
+                  </p>
+
+                </div>
+
+                {logoFile && (
+                  <p className="ppc-upload-note">
+                    New logo selected. Click Save Changes
+                    to upload it.
+                  </p>
+                )}
+
+              </div>
+
+            </CompanyCard>
+
+            {/* REQUEST COMPANY DOCUMENTS */}
+
+            <CompanyCard
+              title="Request Company Documents"
+              icon={FileText}
+              action={
+                <span
+                  title="Document request uploads are not yet connected."
+                >
+                  <Info size={17} />
+                </span>
+              }
+            >
+
+              <p className="ppc-section-description">
+                Company-specific documents can be
+                submitted for review and setup.
+              </p>
+
+              <div className="ppc-documents-empty">
+
+                <FileText size={35} />
+
+                <strong>
+                  Document Requests
+                </strong>
+
+                <p>
+                  Uploading documents from this page
+                  is not yet available.
+                </p>
+
+                <span className="ppc-coming-soon">
+                  Coming Soon
+                </span>
+
+              </div>
+
+            </CompanyCard>
+
+            {/* RECORD DETAILS */}
+
+            <CompanyCard
+              title="Record Details"
+              icon={CalendarDays}
+            >
+
+              <div className="ppc-record-details">
+
+                <div>
+                  <span>Created At</span>
+
+                  <strong>
+                    {new Date(
+                      company.createdAt
+                    ).toLocaleDateString()}
+                  </strong>
+                </div>
+
+                <div>
+                  <span>Updated At</span>
+
+                  <strong>
+                    {new Date(
+                      company.updatedAt
+                    ).toLocaleDateString()}
+                  </strong>
+                </div>
+
+              </div>
+
+            </CompanyCard>
+
+          </div>
+
+        </div>
+
+        {/* ====================================================
+            SAVE BAR
+           ==================================================== */}
+
+        <div className="ppc-save-bar">
+
+          {error && (
+            <p
+              role="alert"
+              className="ppc-save-error"
+            >
+              {error}
+            </p>
+          )}
+
+          <div className="ppc-save-actions">
+
+            <Link
+              href="/dashboard/company"
+              className="ppc-button-outline"
+            >
+              Cancel
+            </Link>
+
+            <button
+              type="submit"
+              id="btn-company-save"
+              disabled={saving}
+              className="ppc-button-primary"
+            >
+              <Save size={18} />
+
+              {saving
+                ? "Saving..."
+                : "Save Changes"}
+            </button>
+
+          </div>
+
+        </div>
+
+      </form>
+
     </div>
   );
 }

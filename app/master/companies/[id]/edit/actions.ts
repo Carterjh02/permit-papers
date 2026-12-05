@@ -91,11 +91,31 @@ export async function updateCompanyAction(formData: FormData) {
     website: (formData.get("website") as string) || undefined,
     descOfImprov: (formData.get("desc_of_improv") as string) || undefined,
     qualifierName: (formData.get("qualifier_name") as string) || undefined,
+    roofingLicenseNumber: (formData.get("roofingLicenseNumber") as string) || undefined,
+    roofingQualifierName: (formData.get("roofingQualifierName") as string) || undefined,
+    roofingDescOfImprov: (formData.get("roofingDescOfImprov") as string) || undefined,
+    roofingBusinessTaxReceipt: (formData.get("roofingBusinessTaxReceipt") as string) || undefined,
+    mechanicalLicenseNumber: (formData.get("mechanicalLicenseNumber") as string) || undefined,
+    mechanicalQualifierName: (formData.get("mechanicalQualifierName") as string) || undefined,
+    mechanicalDescOfImprov: (formData.get("mechanicalDescOfImprov") as string) || undefined,
+    electricLicenseNumber: (formData.get("electricLicenseNumber") as string) || undefined,
+    electricQualifierName: (formData.get("electricQualifierName") as string) || undefined,
+    electricDescOfImprov: (formData.get("electricDescOfImprov") as string) || undefined,
+    companyContactName: (formData.get("companyContactName") as string) || undefined,
+    companyContactPhone: (formData.get("companyContactPhone") as string) || undefined,
+    companyContactEmail: (formData.get("companyContactEmail") as string) || undefined,
   };
 
   // Fetch session again inside the server action
   const session = await getServerSession(authOptions);
   if (!session?.user) redirect("/login");
+  if (session.user.role !== "master") redirect("/dashboard");
+  if (!raw.name?.trim() || !raw.companyCode) {
+    throw new Error("Company name and code are required.");
+  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(raw.companyCode)) {
+    throw new Error("Company code may contain only letters, numbers, hyphens, and underscores.");
+  }
   
   // Fetch the company again inside the server action
   const company = await prisma.company.findUnique({
@@ -155,19 +175,20 @@ export async function updateCompanyAction(formData: FormData) {
   }
 
   const file = formData.get("logo") as File | null;
-  let logoUrl: string | null = null;
+  let logoUrl: string | null = company.logoUrl;
 
   if (file && file.size > 0) {
-    await supabaseServer.storage
+    const { error: uploadError } = await supabaseServer.storage
       .from("companies")
       .upload(logoPath, file, { upsert: true });
-  }
+    if (uploadError) throw new Error(`Logo upload failed: ${uploadError.message}`);
 
-  const { data: signed } = await supabaseServer.storage
-    .from("companies")
-    .createSignedUrl(logoPath, 60 * 60 * 24 * 365);
-
-  if (signed?.signedUrl) {
+    const { data: signed, error: signedError } = await supabaseServer.storage
+      .from("companies")
+      .createSignedUrl(logoPath, 60 * 60 * 24 * 365);
+    if (signedError || !signed?.signedUrl) {
+      throw new Error("Could not prepare the uploaded logo URL.");
+    }
     logoUrl = signed.signedUrl;
   }
 
@@ -188,6 +209,19 @@ export async function updateCompanyAction(formData: FormData) {
       website: formatted.website,
       descOfImprov: formatted.descOfImprov,
       qualifierName: formatted.qualifierName,
+      roofingLicenseNumber: formatted.roofingLicenseNumber,
+      roofingQualifierName: formatted.roofingQualifierName,
+      roofingDescOfImprov: formatted.roofingDescOfImprov,
+      roofingBusinessTaxReceipt: formatted.roofingBusinessTaxReceipt,
+      mechanicalLicenseNumber: formatted.mechanicalLicenseNumber,
+      mechanicalQualifierName: formatted.mechanicalQualifierName,
+      mechanicalDescOfImprov: formatted.mechanicalDescOfImprov,
+      electricLicenseNumber: formatted.electricLicenseNumber,
+      electricQualifierName: formatted.electricQualifierName,
+      electricDescOfImprov: formatted.electricDescOfImprov,
+      companyContactName: formatted.companyContactName,
+      companyContactPhone: formatted.companyContactPhone,
+      companyContactEmail: formatted.companyContactEmail,
       logoUrl,
     },
   });
@@ -196,6 +230,10 @@ export async function updateCompanyAction(formData: FormData) {
 }
 
 export async function deleteCompanyAction(formData: FormData) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) redirect("/login");
+  if (session.user.role !== "master") redirect("/dashboard");
+
   const companyId = formData.get("company_id") as string;
 
   await prisma.company.delete({

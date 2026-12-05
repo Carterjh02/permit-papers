@@ -1,699 +1,1757 @@
 "use client";
 
-import { useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useEffect } from "react";
+
+import {
+  ArrowRight,
+  BookOpen,
+  Building2,
+  Check,
+  CircleHelp,
+  CreditCard,
+  FileText,
+  Headphones,
+  MapPin,
+  Monitor,
+  Palette,
+  Phone,
+  RotateCcw,
+  Save,
+  Settings2,
+  SlidersHorizontal,
+  Type,
+  UserRound,
+  UsersRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+// ============================================================
+// TYPES
+// ============================================================
+
+type TabId =
+  | "company"
+  | "formatting"
+  | "billing"
+  | "users"
+  | "account"
+  | "userprefs"
+  | "support";
+
+type ResetTarget = "company" | "user";
+
+interface SettingsTab {
+  id: TabId;
+  label: string;
+  icon: LucideIcon;
+}
+
+interface PreferenceOption {
+  value: string;
+  label: string;
+}
+
+interface PreferenceRowProps {
+  title: string;
+  icon: LucideIcon;
+  name: string;
+  value: string;
+  options: PreferenceOption[];
+  onChange: (value: string) => void;
+  preview?: string;
+  previewStyle?: React.CSSProperties;
+}
+
+interface SettingsCardProps {
+  title: string;
+  icon: LucideIcon;
+  description?: string;
+  children: ReactNode;
+  id?: string;
+}
+
+// ============================================================
+// TAB CONFIGURATION
+// ============================================================
+
+const adminTabs: SettingsTab[] = [
+  {
+    id: "company",
+    label: "Company Profile",
+    icon: Building2,
+  },
+  {
+    id: "formatting",
+    label: "Formatting Preferences",
+    icon: Type,
+  },
+  {
+    id: "billing",
+    label: "Subscription & Billing",
+    icon: CreditCard,
+  },
+  {
+    id: "users",
+    label: "User Management",
+    icon: UsersRound,
+  },
+  {
+    id: "account",
+    label: "My Account",
+    icon: UserRound,
+  },
+  {
+    id: "userprefs",
+    label: "User Preferences",
+    icon: SlidersHorizontal,
+  },
+  {
+    id: "support",
+    label: "Support",
+    icon: CircleHelp,
+  },
+];
+
+const userTabs: SettingsTab[] = [
+  {
+    id: "account",
+    label: "My Account",
+    icon: UserRound,
+  },
+  {
+    id: "userprefs",
+    label: "User Preferences",
+    icon: SlidersHorizontal,
+  },
+  {
+    id: "support",
+    label: "Support",
+    icon: CircleHelp,
+  },
+];
+
+// ============================================================
+// DEFAULT PREFERENCES
+// ============================================================
+
+const COMPANY_DEFAULTS = {
+  defaultAddressFormat: "usps",
+  defaultAddressCase: "title",
+  defaultNameFormat: "first-last",
+  defaultNameCase: "title",
+  defaultPhoneFormat: "parentheses",
+  defaultDocumentFont: "inter",
+};
+
+const USER_DEFAULTS = {
+  theme: "light",
+  font: "inter",
+  density: "comfortable",
+};
+
+// ============================================================
+// SHARED SETTINGS CARD
+// ============================================================
+
+function SettingsCard({
+  title,
+  icon: Icon,
+  description,
+  children,
+  id,
+}: SettingsCardProps) {
+  return (
+    <section
+      id={id}
+      className="pps-card"
+    >
+      <div className="pps-card-header">
+        <div className="pps-card-icon">
+          <Icon size={28} strokeWidth={1.9} />
+        </div>
+
+        <div className="pps-card-header-text">
+          <h2>{title}</h2>
+
+          {description && (
+            <p>{description}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="pps-card-body">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+// ============================================================
+// SHARED PREFERENCE ROW
+// ============================================================
+
+function PreferenceRow({
+  title,
+  icon: Icon,
+  name,
+  value,
+  options,
+  onChange,
+  preview,
+  previewStyle,
+}: PreferenceRowProps) {
+  return (
+    <div
+      className="pps-preference-row"
+      role="group"
+      aria-label={title}
+    >
+      {/* LABEL */}
+
+      <div className="pps-preference-heading">
+        <div className="pps-preference-icon">
+          <Icon size={25} strokeWidth={1.9} />
+        </div>
+
+        <h3>{title}</h3>
+      </div>
+
+      {/* OPTIONS */}
+
+      <div className="pps-preference-options">
+        {options.map((option) => {
+          const selected = value === option.value;
+
+          return (
+            <label
+              key={option.value}
+              className={
+                selected
+                  ? "pps-option pps-option-selected"
+                  : "pps-option"
+              }
+            >
+              <input
+                type="radio"
+                name={name}
+                value={option.value}
+                checked={selected}
+                onChange={() =>
+                  onChange(option.value)
+                }
+              />
+
+              <span className="pps-option-radio" />
+
+              <span className="pps-option-label">
+                {option.label}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+
+      {/* PREVIEW */}
+
+      {preview !== undefined && (
+        <div className="pps-preview">
+          <span>Preview</span>
+
+          <strong style={previewStyle}>
+            {preview}
+          </strong>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// SHARED LINK CARD
+// ============================================================
+
+function SettingsLinkContent({
+  description,
+  href,
+  buttonLabel,
+}: {
+  description: string;
+  href: string;
+  buttonLabel: string;
+}) {
+  return (
+    <div className="pps-link-content">
+      <p>{description}</p>
+
+      <Link
+        href={href}
+        className="pps-button-primary"
+      >
+        {buttonLabel}
+        <ArrowRight size={18} />
+      </Link>
+    </div>
+  );
+}
+
+// ============================================================
+// SETTINGS PAGE
+// ============================================================
 
 export default function DashboardSettingsPage() {
-  const { data: session } = useSession();
+  const {
+    data: session,
+    status,
+  } = useSession();
 
-  const role = session?.user?.role === "admin" ? "admin" : "user";
+  const isAdmin =
+    session?.user?.role === "admin";
 
-  // Initial tab based on role
-  const initialTab = role === "admin" ? "company" : "account";
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const tabs = isAdmin
+    ? adminTabs
+    : userTabs;
 
-  // Company formatting preference state
-  const [companyAddressFormat, setCompanyAddressFormat] = useState("usps");
-  const [companyAddressCase, setCompanyAddressCase] = useState("title");
-  const [companyNameFormat, setCompanyNameFormat] = useState("first-last");
-  const [companyNameCase, setCompanyNameCase] = useState("title");
-  const [companyPhoneFormat, setCompanyPhoneFormat] = useState("parentheses");
-  const [companyDocumentFont, setCompanyDocumentFont] = useState("inter");
-  
-  // User preference state
-  const [userTheme, setUserTheme] = useState("light");
-  const [userFont, setUserFont] = useState("inter");
-  const [userDensity, setUserDensity] = useState("comfortable");
-  const [tutorialEnabled, setTutorialEnabled] = useState<boolean>(true);
+  // Store the requested tab. While the session is
+  // loading, the effective tab will be calculated
+  // once the user's role is available.
 
-  // Toast system
-const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [selectedTab, setSelectedTab] =
+    useState<TabId>("company");
 
-function showToast(message: string, type: "success" | "error" = "success") {
-  setToast({ message, type });
-  setTimeout(() => setToast(null), 3000);
-}
+  const activeTab = tabs.some(
+    (tab) => tab.id === selectedTab
+  )
+    ? selectedTab
+    : isAdmin
+      ? "company"
+      : "account";
 
-const [showResetModal, setShowResetModal] = useState(false);
-const [resetTarget, setResetTarget] = useState<"company" | "user" | null>(null);
+  // ==========================================================
+  // COMPANY FORMATTING PREFERENCES
+  // ==========================================================
 
-function openResetModal(target: "company" | "user") {
-  setResetTarget(target);
-  setShowResetModal(true);
-}
+  const [
+    companyAddressFormat,
+    setCompanyAddressFormat,
+  ] = useState("usps");
 
-function closeResetModal() {
-  setShowResetModal(false);
-  setResetTarget(null);
-}
+  const [
+    companyAddressCase,
+    setCompanyAddressCase,
+  ] = useState("title");
+
+  const [
+    companyNameFormat,
+    setCompanyNameFormat,
+  ] = useState("first-last");
+
+  const [
+    companyNameCase,
+    setCompanyNameCase,
+  ] = useState("title");
+
+  const [
+    companyPhoneFormat,
+    setCompanyPhoneFormat,
+  ] = useState("parentheses");
+
+  const [
+    companyDocumentFont,
+    setCompanyDocumentFont,
+  ] = useState("inter");
+
+  // ==========================================================
+  // USER PREFERENCES
+  // ==========================================================
+
+  const [userTheme, setUserTheme] =
+    useState("light");
+
+  const [userFont, setUserFont] =
+    useState("inter");
+
+  const [userDensity, setUserDensity] =
+    useState("comfortable");
+
+  const [
+    tutorialEnabled,
+    setTutorialEnabled,
+  ] = useState(true);
+
+  // ==========================================================
+  // FEEDBACK
+  // ==========================================================
+
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  const toastTimer = useRef<
+    ReturnType<typeof setTimeout> | null
+  >(null);
+
+  const [saving, setSaving] = useState(false);
+
+  const [
+    showResetModal,
+    setShowResetModal,
+  ] = useState(false);
+
+  const [
+    resetTarget,
+    setResetTarget,
+  ] = useState<ResetTarget | null>(null);
+
+  // ==========================================================
+  // TOAST HELPERS
+  // ==========================================================
+
+  function showToast(
+    message: string,
+    type: "success" | "error" = "success"
+  ) {
+    if (toastTimer.current) {
+      clearTimeout(toastTimer.current);
+    }
+
+    setToast({
+      message,
+      type,
+    });
+
+    toastTimer.current = setTimeout(() => {
+      setToast(null);
+    }, 3000);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) {
+        clearTimeout(toastTimer.current);
+      }
+    };
+  }, []);
+
+  // ==========================================================
+  // LOAD EXISTING PREFERENCES
+  // ==========================================================
+
+  useEffect(() => {
+    if (!session?.user?.id) return;
+
+    let cancelled = false;
+
+    async function loadPrefs() {
+      try {
+        const response = await fetch(
+          "/api/preferences/load"
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            "Unable to load preferences."
+          );
+        }
+
+        const prefs = await response.json();
+
+        if (cancelled) return;
+
+        // Company preferences
+
+        if (prefs.companyPrefs) {
+          setCompanyAddressFormat(
+            prefs.companyPrefs.defaultAddressFormat ??
+              "usps"
+          );
+
+          setCompanyAddressCase(
+            prefs.companyPrefs.defaultAddressCase ??
+              "title"
+          );
+
+          setCompanyNameFormat(
+            prefs.companyPrefs.defaultNameFormat ??
+              "first-last"
+          );
+
+          setCompanyNameCase(
+            prefs.companyPrefs.defaultNameCase ??
+              "title"
+          );
+
+          setCompanyPhoneFormat(
+            prefs.companyPrefs.defaultPhoneFormat ??
+              "parentheses"
+          );
+
+          setCompanyDocumentFont(
+            prefs.companyPrefs.defaultDocumentFont ??
+              "inter"
+          );
+        }
+
+        // User preferences
+
+        if (prefs.userPrefs) {
+          setUserTheme(
+            prefs.userPrefs.theme ?? "light"
+          );
+
+          setUserFont(
+            prefs.userPrefs.font ?? "inter"
+          );
+
+          setUserDensity(
+            prefs.userPrefs.density ??
+              "comfortable"
+          );
+        }
+      } catch (error) {
+        console.error(
+          "Failed to load preferences:",
+          error
+        );
+      }
+    }
+
+    void loadPrefs();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
+
+  // ==========================================================
+  // SAVE COMPANY PREFERENCES
+  // ==========================================================
 
   async function saveCompanyPreferences() {
-    try {
-      await fetch("/api/preferences/company", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          defaultAddressFormat: companyAddressFormat,
-          defaultAddressCase: companyAddressCase,
-          defaultNameFormat: companyNameFormat,
-          defaultNameCase: companyNameCase,
-          defaultPhoneFormat: companyPhoneFormat,
-          defaultDocumentFont: companyDocumentFont,
-        }),
-      });
-    } catch (err) {
-      console.error("Failed to save company preferences:", err);
-      showToast("Failed to save company preferences", "error");
-    }
-  }
-  
-  async function saveUserPreferences() {
-    try {
-      await fetch("/api/preferences/user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          theme: userTheme,
-          font: userFont,
-          density: userDensity,
-        }),
-      });
+    if (saving) return;
 
-      const root = document.querySelector(".dashboard-root");
-      if (root) {
-        root.setAttribute("data-theme", userTheme);
-        root.setAttribute("data-font", userFont);
-        root.setAttribute("data-density", userDensity);
+    setSaving(true);
+
+    try {
+      const response = await fetch(
+        "/api/preferences/company",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify({
+            defaultAddressFormat:
+              companyAddressFormat,
+
+            defaultAddressCase:
+              companyAddressCase,
+
+            defaultNameFormat:
+              companyNameFormat,
+
+            defaultNameCase:
+              companyNameCase,
+
+            defaultPhoneFormat:
+              companyPhoneFormat,
+
+            defaultDocumentFont:
+              companyDocumentFont,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to save company preferences."
+        );
       }
-  
-      showToast("User preferences saved", "success");
-    } catch (err) {
-      console.error("Failed to save user preferences:", err);
-      showToast("Failed to save user preferences", "error");
+
+      showToast(
+        "Company formatting preferences saved!"
+      );
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to save company preferences.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
   }
+
+  // ==========================================================
+  // SAVE USER PREFERENCES
+  // ==========================================================
+
+  async function saveUserPreferences() {
+    if (saving) return;
+
+    setSaving(true);
+
+    try {
+      const response = await fetch(
+        "/api/preferences/user",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify({
+            theme: userTheme,
+            font: userFont,
+            density: userDensity,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to save user preferences."
+        );
+      }
+
+      // Preserve existing immediate UI updates.
+
+      const root = document.querySelector(
+        ".dashboard-root"
+      );
+
+      if (root) {
+        root.setAttribute(
+          "data-theme",
+          userTheme
+        );
+
+        root.setAttribute(
+          "data-font",
+          userFont
+        );
+
+        root.setAttribute(
+          "data-density",
+          userDensity
+        );
+      }
+
+      showToast("User preferences saved!");
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to save user preferences.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ==========================================================
+  // RESET MODAL
+  // ==========================================================
+
+  function openResetModal(target: ResetTarget) {
+    setResetTarget(target);
+    setShowResetModal(true);
+  }
+
+  function closeResetModal() {
+    setShowResetModal(false);
+    setResetTarget(null);
+  }
+
+  // ==========================================================
+  // RESET COMPANY PREFERENCES
+  // ==========================================================
 
   async function resetCompanyPreferences() {
+    if (saving) return;
+
+    setSaving(true);
+
     try {
-      // Reset state
+      const response = await fetch(
+        "/api/preferences/company",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify(COMPANY_DEFAULTS),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to reset company preferences."
+        );
+      }
+
       setCompanyAddressFormat("usps");
       setCompanyAddressCase("title");
+
       setCompanyNameFormat("first-last");
       setCompanyNameCase("title");
+
       setCompanyPhoneFormat("parentheses");
       setCompanyDocumentFont("inter");
-  
-      // Persist reset
-      await fetch("/api/preferences/company", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          defaultAddressFormat: "usps",
-          defaultAddressCase: "title",
-          defaultNameFormat: "first-last",
-          defaultNameCase: "title",
-          defaultPhoneFormat: "parentheses",
-          defaultDocumentFont: "inter",
-        }),
-      });
-  
-      showToast("Company formatting reset to defaults!", "success");
-    } catch (err) {
-      console.error("Failed to reset company preferences:", err);
-      showToast("Failed to reset company preferences", "error");
+
+      showToast(
+        "Company formatting reset to defaults!"
+      );
+
+      closeResetModal();
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to reset company preferences.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
   }
-  
+
+  // ==========================================================
+  // RESET USER PREFERENCES
+  // ==========================================================
+
   async function resetUserPreferences() {
+    if (saving) return;
+
+    setSaving(true);
+
     try {
-      // Reset state
+      const response = await fetch(
+        "/api/preferences/user",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify(USER_DEFAULTS),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to reset user preferences."
+        );
+      }
+
       setUserTheme("light");
       setUserFont("inter");
       setUserDensity("comfortable");
-  
-      // Persist reset
-      await fetch("/api/preferences/user", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          theme: "light",
-          font: "inter",
-          density: "comfortable",
-        }),
-      });
-  
-      showToast("User preferences reset to defaults!", "success");
-    } catch (err) {
-      console.error("Failed to reset user preferences:", err);
-      showToast("Failed to reset user preferences", "error");
+
+      const root = document.querySelector(
+        ".dashboard-root"
+      );
+
+      if (root) {
+        root.setAttribute(
+          "data-theme",
+          "light"
+        );
+
+        root.setAttribute(
+          "data-font",
+          "inter"
+        );
+
+        root.setAttribute(
+          "data-density",
+          "comfortable"
+        );
+      }
+
+      showToast(
+        "User preferences reset to defaults!"
+      );
+
+      closeResetModal();
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to reset user preferences.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
   }
+
+  // ==========================================================
+  // TUTORIAL SETTINGS
+  // ==========================================================
 
   async function toggleTutorialEnabled() {
-    await fetch("/api/tutorial/update", {
-      method: "POST",
-      body: JSON.stringify({ enabled: !tutorialEnabled }),
-    });
-    setTutorialEnabled(!tutorialEnabled);
+    try {
+      const response = await fetch(
+        "/api/tutorial/update",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify({
+            enabled: !tutorialEnabled,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to update tutorial settings."
+        );
+      }
+
+      setTutorialEnabled(
+        (previous) => !previous
+      );
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to update tutorial settings.",
+        "error"
+      );
+    }
   }
-  
+
   async function restartSection(section: string) {
-    await fetch("/api/tutorial/restart", {
-      method: "POST",
-      body: JSON.stringify({ section }),
-    });
-  
-    window.location.reload();
+    try {
+      const response = await fetch(
+        "/api/tutorial/restart",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+          },
+
+          body: JSON.stringify({ section }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          "Unable to restart tutorial."
+        );
+      }
+
+      window.location.reload();
+    } catch (error) {
+      console.error(error);
+
+      showToast(
+        "Failed to restart tutorial.",
+        "error"
+      );
+    }
   }
 
-useEffect(() => {
-  async function loadPrefs() {
-    if (!session?.user) return;
+  // ==========================================================
+  // LIVE PREVIEW VALUES
+  // ==========================================================
 
-    const prefs = await fetch("/api/preferences/load").then((r) => r.json());
+  const shortAddress =
+    companyAddressFormat === "usps"
+      ? "123 SW 45 ST #101"
+      : "123 Southwest 45th Street, Unit 101";
 
-    // Company prefs
-    if (prefs.companyPrefs) {
-      setCompanyAddressFormat(prefs.companyPrefs.defaultAddressFormat ?? "usps");
-      setCompanyAddressCase(prefs.companyPrefs.defaultAddressCase ?? "title");
-      setCompanyNameFormat(prefs.companyPrefs.defaultNameFormat ?? "first-last");
-      setCompanyNameCase(prefs.companyPrefs.defaultNameCase ?? "title");
-      setCompanyPhoneFormat(prefs.companyPrefs.defaultPhoneFormat ?? "parentheses");
-      setCompanyDocumentFont(prefs.companyPrefs.defaultDocumentFont ?? "inter");
-    }
+  const addressPreview =
+    companyAddressCase === "upper"
+      ? shortAddress.toUpperCase()
+      : shortAddress;
 
-    // User prefs
-    if (prefs.userPrefs) {
-      setUserTheme(prefs.userPrefs.theme ?? "light");
-      setUserFont(prefs.userPrefs.font ?? "inter");
-      setUserDensity(prefs.userPrefs.density ?? "comfortable");
-    }
-  }
+  const addressCasePreview =
+    companyAddressCase === "upper"
+      ? "123 SW 45 ST"
+      : "123 Sw 45 St";
 
-  loadPrefs();
-}, [session]);
-  
-  if (!session) {
+  const firstName = "John";
+  const lastName = "Smith";
+
+  const namePreviewBase =
+    companyNameFormat === "last-first"
+      ? `${lastName}, ${firstName}`
+      : `${firstName} ${lastName}`;
+
+  const namePreview =
+    companyNameCase === "upper"
+      ? namePreviewBase.toUpperCase()
+      : namePreviewBase;
+
+  const phonePreview =
+    companyPhoneFormat === "parentheses"
+      ? "(954) 686-6711"
+      : "954-686-6711";
+
+  const documentFontFamily =
+    companyDocumentFont === "times"
+      ? "Times New Roman, serif"
+      : companyDocumentFont === "georgia"
+        ? "Georgia, serif"
+        : companyDocumentFont === "roboto"
+          ? "Roboto, Arial, sans-serif"
+          : "Inter, Arial, sans-serif";
+
+  // ==========================================================
+  // LOADING
+  // ==========================================================
+
+  if (status === "loading") {
     return (
-      <div className="max-w-7xl mx-auto px-[var(--section-gap)] py-[calc(var(--section-gap)*2)]">
-        <p className="text-[var(--text-color)]">Loading settings...</p>
+      <div className="pps-page">
+        <div className="pps-loading">
+          Loading settings...
+        </div>
       </div>
     );
   }
 
-  const adminTabs = [
-    { id: "company", label: "Company Profile" },
-    { id: "formatting", label: "Formatting Preferences" }, 
-    { id: "billing", label: "Subscription & Billing" },
-    { id: "users", label: "User Management" },
-    { id: "account", label: "My Account" },
-    { id: "userprefs", label: "User Preferences" }, 
-    { id: "support", label: "Support" },
-  ];
+  if (!session?.user) {
+    return (
+      <div className="pps-page">
+        <div className="pps-loading">
+          Please sign in to access settings.
+        </div>
+      </div>
+    );
+  }
 
-  const userTabs = [
-    { id: "account", label: "My Account" },
-    { id: "userprefs", label: "User Preferences" }, 
-    { id: "support", label: "Support" },
-  ];
-
-  const tabs = role === "admin" ? adminTabs : userTabs;
+  // ==========================================================
+  // RENDER
+  // ==========================================================
 
   return (
-    <div className="max-w-7xl mx-auto px-[var(--section-gap)] py-[calc(var(--section-gap)*2)] space-y-[calc(var(--section-gap)*2)]">
+    <div
+      className="pps-page"
+      data-no-global-autosave="true"
+    >
 
-      <h1 className="text-2xl-d font-bold">Settings</h1>
-      <p className="text-[var(--text-color)]">
-        Manage your account, company information, and support preferences.
-      </p>
+      {/* ======================================================
+          PAGE HEADER
+         ====================================================== */}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-[var(--block-gap)] border-b border-[var(--border-color)] pb-[var(--section-gap)]">
-        {tabs.map((tab) => (
-          <div key={tab.id} className="relative">
+      <section className="pps-hero">
+
+        <div className="pps-hero-content">
+
+          <p className="pps-eyebrow">
+            Settings
+          </p>
+
+          <h1>Settings</h1>
+
+          <p className="pps-hero-description">
+            Manage your account, company information,
+            and support preferences.
+          </p>
+
+          <span
+            className="pps-hero-underline"
+            aria-hidden="true"
+          />
+
+        </div>
+
+      </section>
+
+      {/* ======================================================
+          SETTINGS TABS
+         ====================================================== */}
+
+      <nav
+        aria-label="Settings sections"
+        className="pps-tabs"
+      >
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+
+          const selected =
+            activeTab === tab.id;
+
+          return (
             <button
-              onClick={() => setActiveTab(tab.id)}
-              id={tab.id === "formatting" ? "tab-formatting" : undefined}
-              className={`px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-md text-sm-d-d font-medium ${
-                activeTab === tab.id
-                  ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
-                  : "bg-[var(--btn-secondary-bg)] hover:bg-[var(--btn-secondary-hover)]"
-              }`}
+              key={tab.id}
+              type="button"
+
+              id={
+                tab.id === "formatting"
+                  ? "tab-formatting"
+                  : undefined
+              }
+
+              aria-current={
+                selected
+                  ? "page"
+                  : undefined
+              }
+
+              onClick={() =>
+                setSelectedTab(tab.id)
+              }
+
+              className={
+                selected
+                  ? "pps-tab pps-tab-active"
+                  : "pps-tab"
+              }
             >
-              {tab.label}
+              <Icon
+                size={21}
+                strokeWidth={1.9}
+              />
+
+              <span>
+                {tab.label}
+              </span>
             </button>
-          </div>
-        ))}
-      </div>
-      {/* Content */}
-      <div className="bg-[var(--card-bg)] shadow rounded-lg p-[var(--section-gap)] min-h-[calc(var(--row-height)*12)] ">
+          );
+        })}
+      </nav>
 
-        {/* ADMIN: Company Profile */}
-        {role === "admin" && activeTab === "company" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]">Company Profile</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Update your company information, licenses, and contact details.
-            </p>
+      {/* ======================================================
+          COMPANY PROFILE
+         ====================================================== */}
 
-            <Link
-              href="/dashboard/company"
-              className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded-md hover:bg-[var(--btn-primary-hover)]"
-            >
-              Edit Company Information
-            </Link>
-          </div>
-        )}
+      {isAdmin && activeTab === "company" && (
+        <SettingsCard
+          title="Company Profile"
+          icon={Building2}
+          description="Manage your company's information and contractor details."
+        >
+          <SettingsLinkContent
+            description="Update your company information, licenses, and contact details."
+            href="/dashboard/company"
+            buttonLabel="Edit Company Information"
+          />
+        </SettingsCard>
+      )}
 
-        {/* ADMIN: Formatting Preferences */}
-        {role === "admin" && activeTab === "formatting" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]" id="formatting-overview">Formatting Preferences</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Configure company-wide formatting rules for names, addresses, phone numbers, and document fonts.
-            </p>
+      {/* ======================================================
+          FORMATTING PREFERENCES
+         ====================================================== */}
 
-            <div className="space-y-[var(--section-gap)]">
+      {isAdmin && activeTab === "formatting" && (
+        <>
+          <SettingsCard
+            title="Formatting Preferences"
+            icon={Type}
+            id="formatting-overview"
+          >
+            <div className="pps-preferences">
 
-              {/* Address Format */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Address Format</h3>
-                  <div className="space-y-[var(--block-gap)]">
-                    {["usps", "full"].map((v) => (
-                      <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                        <input
-                          type="radio"
-                          name="addressFormat"
-                          value={v}
-                          checked={companyAddressFormat === v}
-                          onChange={() => setCompanyAddressFormat(v)}
-                        />
-                        <span>{v === "usps" ? "USPS Standard" : "Full Words"}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
+              {/* ADDRESS FORMAT */}
 
-                {/* Address Case */}
-                <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Address Case</h3>
-                  <div className="space-y-[var(--block-gap)]">
-                    {["upper", "title"].map((v) => (
-                      <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                        <input
-                          type="radio"
-                          name="addressCase"
-                          value={v}
-                          checked={companyAddressCase === v}
-                          onChange={() => setCompanyAddressCase(v)}
-                        />
-                        <span>{v === "upper" ? "ALL CAPS" : "Upper / Lowercase"}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
+              <PreferenceRow
+                title="Address Format"
+                icon={MapPin}
+                name="addressFormat"
 
-                {/* Name Format */}
-                <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Name Format</h3>
-                  <div className="space-y-[var(--block-gap)]">
-                    {["first-last", "last-first"].map((v) => (
-                      <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                        <input
-                          type="radio"
-                          name="nameFormat"
-                          value={v}
-                          checked={companyNameFormat === v}
-                          onChange={() => setCompanyNameFormat(v)}
-                        />
-                        <span>{v === "first-last" ? "First Last" : "Last, First"}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
+                value={companyAddressFormat}
+                onChange={setCompanyAddressFormat}
 
-                {/* Name Case */}
-                <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                  <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Name Case</h3>
-                  <div className="space-y-[var(--block-gap)]">
-                    {["upper", "title"].map((v) => (
-                      <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                        <input
-                          type="radio"
-                          name="nameCase"
-                          value={v}
-                          checked={companyNameCase === v}
-                          onChange={() => setCompanyNameCase(v)}
-                        />
-                        <span>{v === "upper" ? "ALL CAPS" : "Upper / Lowercase"}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>    
-              </div>
+                options={[
+                  {
+                    value: "usps",
+                    label: "USPS Standard",
+                  },
+                  {
+                    value: "full",
+                    label: "Full Words",
+                  },
+                ]}
 
-              {/* Phone Format */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Phone Format</h3>
-                <div className="space-y-[var(--block-gap)]">
-                  {["parentheses", "dashes"].map((v) => (
-                    <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                      <input
-                        type="radio"
-                        name="phoneFormat"
-                        value={v}
-                        checked={companyPhoneFormat === v}
-                        onChange={() => setCompanyPhoneFormat(v)}
-                      />
-                      <span>{v === "parentheses" ? "(###) ###-####" : "###-###-####"}</span>
-                    </label>
-                  ))}
-                </div>
+                preview={addressPreview}
+              />
 
-                {/* Document Font */}
-                <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                  <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Document Font</h3>
-                    {["inter", "roboto", "times", "georgia"].map((v) => (
-                      <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                        <input
-                          type="radio"
-                          name="documentFont"
-                          value={v}
-                          checked={companyDocumentFont === v}
-                          onChange={() => setCompanyDocumentFont(v)}
-                        />
-                        <span
-                          style={{
-                            fontFamily:
-                              v === "times"
-                                ? "Times New Roman"
-                                : v === "source-sans"
-                                ? "Source Sans Pro"
-                                : v,
-                          }}
-                      >
-                        {v.charAt(0).toUpperCase() + v.slice(1)}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
+              {/* ADDRESS CASE */}
 
-              {/* SAVE BUTTON */}
-              <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end z-50">
-              <button
-                id="btn-formatting-save"
-                onClick={async () => {
-                  await saveCompanyPreferences();
-                  showToast("Company formatting preferences saved!", "success");
+              <PreferenceRow
+                title="Address Case"
+                icon={Type}
+                name="addressCase"
+
+                value={companyAddressCase}
+                onChange={setCompanyAddressCase}
+
+                options={[
+                  {
+                    value: "upper",
+                    label: "ALL CAPS",
+                  },
+                  {
+                    value: "title",
+                    label: "Upper / Lowercase",
+                  },
+                ]}
+
+                preview={addressCasePreview}
+              />
+
+              {/* NAME FORMAT */}
+
+              <PreferenceRow
+                title="Name Format"
+                icon={UserRound}
+                name="nameFormat"
+
+                value={companyNameFormat}
+                onChange={setCompanyNameFormat}
+
+                options={[
+                  {
+                    value: "first-last",
+                    label: "First Last",
+                  },
+                  {
+                    value: "last-first",
+                    label: "Last, First",
+                  },
+                ]}
+
+                preview={namePreview}
+              />
+
+              {/* NAME CASE */}
+
+              <PreferenceRow
+                title="Name Case"
+                icon={Type}
+                name="nameCase"
+
+                value={companyNameCase}
+                onChange={setCompanyNameCase}
+
+                options={[
+                  {
+                    value: "upper",
+                    label: "ALL CAPS",
+                  },
+                  {
+                    value: "title",
+                    label: "Upper / Lowercase",
+                  },
+                ]}
+
+                preview={namePreview}
+              />
+
+              {/* PHONE FORMAT */}
+
+              <PreferenceRow
+                title="Phone Format"
+                icon={Phone}
+                name="phoneFormat"
+
+                value={companyPhoneFormat}
+                onChange={setCompanyPhoneFormat}
+
+                options={[
+                  {
+                    value: "parentheses",
+                    label: "(###) ###-####",
+                  },
+                  {
+                    value: "dashes",
+                    label: "###-###-####",
+                  },
+                ]}
+
+                preview={phonePreview}
+              />
+
+              {/* DOCUMENT FONT */}
+
+              <PreferenceRow
+                title="Document Font"
+                icon={FileText}
+                name="documentFont"
+
+                value={companyDocumentFont}
+                onChange={setCompanyDocumentFont}
+
+                options={[
+                  {
+                    value: "inter",
+                    label: "Inter",
+                  },
+                  {
+                    value: "roboto",
+                    label: "Roboto",
+                  },
+                  {
+                    value: "times",
+                    label: "Times",
+                  },
+                  {
+                    value: "georgia",
+                    label: "Georgia",
+                  },
+                ]}
+
+                preview="The quick brown fox."
+                previewStyle={{
+                  fontFamily: documentFontFamily,
                 }}
-                className="dashboard-btn dashboard-btn-primary mt-[var(--section-gap)]"
-              >
-                Save Formatting Preferences
-              </button>
+              />
 
-              {/* RESET BUTTON */}
-              <button
-                onClick={() => openResetModal("company")}
-                className="dashboard-btn dashboard-btn-secondary mt-[var(--block-gap)] ml-[var(--block-gap)]"
-              >
-                Reset to Defaults
-              </button>
-              </div>
             </div>
-        )}
+          </SettingsCard>
 
-        {/* ADMIN: Subscription & Billing */}
-        {role === "admin" && activeTab === "billing" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]">Subscription & Billing</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              View your subscription tier, job usage, and manage billing details.
-            </p>
+          {/* SAVE BAR */}
 
-            <div className="space-y-3">
-              <p className="text-[var(--text-color)]">Subscription Tier: <strong>Loading...</strong></p>
-              <p className="text-[var(--text-color)]">Jobs Used This Cycle: <strong>Loading...</strong></p>
-            </div>
+          <div className="pps-save-bar">
 
-            <button className="mt-[var(--section-gap)] px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded-md hover:bg-[var(--btn-primary-hover)]">
-              Manage Billing
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() =>
+                openResetModal("company")
+              }
+              className="pps-button-secondary"
+            >
+              <RotateCcw size={17} />
+              Reset to Defaults
             </button>
-          </div>
-        )}
 
-        {/* ADMIN: User Management */}
-        {role === "admin" && activeTab === "users" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]">User Management</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Add, remove, and update users for your company.
-            </p>
+            <button
+              type="button"
+              id="btn-formatting-save"
+              disabled={saving}
 
-            <Link
-              href="/dashboard/users"
-              className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded-md hover:bg-[var(--btn-primary-hover)]"
+              onClick={
+                saveCompanyPreferences
+              }
+
+              className="pps-button-primary"
             >
-              Manage Users
-            </Link>
+              <Save size={18} />
+
+              {saving
+                ? "Saving..."
+                : "Save Formatting Preferences"}
+            </button>
+
           </div>
-        )}
+        </>
+      )}
 
-        {/* BOTH: My Account */}
-        {activeTab === "account" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]">My Account</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Update your personal information and login details.
-            </p>
+      {/* ======================================================
+          SUBSCRIPTION & BILLING
+         ====================================================== */}
 
-            <Link
-              href={`/dashboard/users/${session?.user?.id}/edit`}
-              className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded-md hover:bg-[var(--btn-primary-hover)]"
-            >
-              Edit My Account
-            </Link>
+      {isAdmin && activeTab === "billing" && (
+        <SettingsCard
+          title="Subscription & Billing"
+          icon={CreditCard}
+          description="View and manage your subscription information."
+        >
+          <div className="pps-billing-grid">
+
+            <div className="pps-info-box">
+              <span>
+                Subscription Tier
+              </span>
+
+              <strong>
+                Loading...
+              </strong>
+            </div>
+
+            <div className="pps-info-box">
+              <span>
+                Jobs Used This Cycle
+              </span>
+
+              <strong>
+                Loading...
+              </strong>
+            </div>
+
           </div>
-        )}
 
-        {/* BOTH: User Preferences */}
-        {activeTab === "userprefs" && (
-        <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-          <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">User Preferences</h3>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Customize your personal UI experience.
-            </p>
+          <p className="pps-section-description">
+            View your subscription tier, job usage,
+            and manage billing details.
+          </p>
 
-            <div className="space-y-[var(--section-gap)]">
+          <button
+            type="button"
+            disabled
+            title="Billing management is not yet connected."
+            className="pps-button-primary"
+          >
+            <CreditCard size={18} />
+            Manage Billing
+          </button>
+        </SettingsCard>
+      )}
 
-              {/* Theme */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">Theme</h3>
-                <div className="space-y-[var(--block-gap)]">
-                  {["light", "dark"].map((v) => (
-                    <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                      <input
-                        type="radio"
-                        name="theme"
-                        value={v}
-                        checked={userTheme === v}
-                        onChange={() => setUserTheme(v)}
-                      />
-                      <span>{v === "light" ? "Light" : "Dark"}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
+      {/* ======================================================
+          USER MANAGEMENT
+         ====================================================== */}
 
-              {/* UI Font */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">UI Font</h3>
-                <div className="space-y-[var(--block-gap)]">
-                  {["inter", "roboto", "system-ui", "georgia", "source-sans"].map((v) => (
-                    <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                      <input
-                        type="radio"
-                        name="uiFont"
-                        value={v}
-                        checked={userFont === v}
-                        onChange={() => setUserFont(v)}
-                      />
-                      <span
-                        style={{
-                          fontFamily:
-                            v === "times"
-                              ? "Times New Roman"
-                              : v === "source-sans"
-                              ? "Source Sans Pro"
-                              : v,
-                        }}
-                      >
-                        {v.charAt(0).toUpperCase() + v.slice(1)}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
+      {isAdmin && activeTab === "users" && (
+        <SettingsCard
+          title="User Management"
+          icon={UsersRound}
+          description="Manage access to your company."
+        >
+          <SettingsLinkContent
+            description="Add, remove, and update users for your company."
+            href="/dashboard/users"
+            buttonLabel="Manage Users"
+          />
+        </SettingsCard>
+      )}
 
-              {/* Density */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">UI Density</h3>
-                <div className="space-y-[var(--block-gap)]">
-                  {["comfortable", "compact"].map((v) => (
-                    <label key={v} className="flex items-center gap-[var(--block-gap)]">
-                      <input
-                        type="radio"
-                        name="density"
-                        value={v}
-                        checked={userDensity === v}
-                        onChange={() => setUserDensity(v)}
-                      />
-                      <span>{v === "comfortable" ? "Comfortable" : "Compact"}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
+      {/* ======================================================
+          MY ACCOUNT
+         ====================================================== */}
 
-              {/* Tutorial Preferences */}
-              <div className="border-t border-[var(--border-color)] mt-[var(--section-gap)] pt-[var(--section-gap)]">
-                <h3 className="text-lg-d font-semibold mb-[var(--block-gap)] text-[var(--text-color)]">
-                  Tutorial Preferences
-                </h3>
+      {activeTab === "account" && (
+        <SettingsCard
+          title="My Account"
+          icon={UserRound}
+          description="Manage your personal account and login details."
+        >
+          <div className="pps-account-summary">
 
-                <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-                  Manage your onboarding tutorial settings.
-                </p>
+            <div className="pps-account-icon">
+              <UserRound size={28} />
+            </div>
 
-                {/* Toggle Tutorial */}
-                <div className="flex items-center justify-between mb-[var(--section-gap)]">
-                  <span className="text-[var(--text-color)]">Tutorial Enabled</span>
-                  <button
-                    onClick={() => toggleTutorialEnabled()}
-                    className={`px-4 py-2 rounded-md font-medium ${
-                      tutorialEnabled ? "bg-green-600 text-white" : "bg-gray-300 text-gray-700"
-                    }`}
-                  >
-                    {tutorialEnabled ? "On" : "Off"}
-                  </button>
-                </div>
+            <div>
+              <span>Signed in as</span>
 
-                {/* Stacked tutorial sections */}
-                <div className="flex flex-col items-start gap-[var(--block-gap)]">
-                  {role === "admin" && (
-                    <>
-                      <button
-                        onClick={() => restartSection("company-setup")}
-                        className="dashboard-btn dashboard-btn-secondary w-auto min-w-[16rem]"
-                      >
-                        Restart Company Setup Tutorial
-                      </button>
+              <strong>
+                {session.user.username ??
+                  "Account"}
+              </strong>
+            </div>
 
-                      <button
-                        onClick={() => restartSection("user-management")}
-                        className="dashboard-btn dashboard-btn-secondary w-auto min-w-[16rem]"
-                      >
-                        Restart User Management Tutorial
-                      </button>
-                    </>
-                  )}
+          </div>
 
-                  <button
-                    onClick={() => restartSection("job-flow")}
-                    className="dashboard-btn dashboard-btn-secondary w-auto min-w-[16rem]"
-                  >
-                    Restart Job Tutorial
-                  </button>
-                </div>
-              </div>
+          <SettingsLinkContent
+            description="Update your personal information and login details."
+            href={`/dashboard/users/${session.user.id}/edit`}
+            buttonLabel="Edit My Account"
+          />
+        </SettingsCard>
+      )}
 
-              {/* SAVE BUTTON */}
-              <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end z-50">
-              <button
-                onClick={async () => {
-                  await saveUserPreferences();
-                  showToast("User preferences saved!", "success");
+      {/* ======================================================
+          USER PREFERENCES
+         ====================================================== */}
+
+      {activeTab === "userprefs" && (
+        <>
+          <SettingsCard
+            title="User Preferences"
+            icon={SlidersHorizontal}
+            description="Customize your personal UI experience."
+          >
+            <div className="pps-preferences">
+
+              {/* THEME */}
+
+              <PreferenceRow
+                title="Theme"
+                icon={Palette}
+                name="theme"
+
+                value={userTheme}
+                onChange={setUserTheme}
+
+                options={[
+                  {
+                    value: "light",
+                    label: "Light",
+                  },
+                  {
+                    value: "dark",
+                    label: "Dark",
+                  },
+                ]}
+
+                preview={
+                  userTheme === "light"
+                    ? "Light Theme"
+                    : "Dark Theme"
+                }
+              />
+
+              {/* UI FONT */}
+
+              <PreferenceRow
+                title="UI Font"
+                icon={Type}
+                name="uiFont"
+
+                value={userFont}
+                onChange={setUserFont}
+
+                options={[
+                  {
+                    value: "inter",
+                    label: "Inter",
+                  },
+                  {
+                    value: "roboto",
+                    label: "Roboto",
+                  },
+                  {
+                    value: "system-ui",
+                    label: "System UI",
+                  },
+                  {
+                    value: "georgia",
+                    label: "Georgia",
+                  },
+                  {
+                    value: "source-sans",
+                    label: "Source Sans",
+                  },
+                ]}
+
+                preview="The quick brown fox."
+                previewStyle={{
+                  fontFamily:
+                    userFont === "georgia"
+                      ? "Georgia, serif"
+                      : userFont === "source-sans"
+                        ? "Source Sans Pro, sans-serif"
+                        : userFont,
                 }}
-                className="dashboard-btn dashboard-btn-primary mt-[var(--section-gap)]"
-              >
-                Save User Preferences
-              </button>
+              />
 
-              {/* RESET BUTTON */}
-              <button
-                onClick={() => openResetModal("user")}
-                className="dashboard-btn dashboard-btn-secondary mt-[var(--block-gap)] ml-[var(--block-gap)]"
-              >
-                Reset to Defaults
-              </button>
-              </div>
+              {/* UI DENSITY */}
+
+              <PreferenceRow
+                title="UI Density"
+                icon={Monitor}
+                name="density"
+
+                value={userDensity}
+                onChange={setUserDensity}
+
+                options={[
+                  {
+                    value: "comfortable",
+                    label: "Comfortable",
+                  },
+                  {
+                    value: "compact",
+                    label: "Compact",
+                  },
+                ]}
+
+                preview={
+                  userDensity === "comfortable"
+                    ? "Comfortable Spacing"
+                    : "Compact Spacing"
+                }
+              />
+
             </div>
-          </div>
-        )}
 
-        {/* BOTH: Support */}
-        {activeTab === "support" && (
-          <div>
-            <h2 className="text-xl-d font-semibold mb-[var(--block-gap)]">Support</h2>
-            <p className="text-[var(--text-color)] mb-[var(--block-gap)]">
-              Contact support or submit a request for help.
-            </p>
+            {/* TUTORIAL SETTINGS */}
 
-            <button className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded-md hover:bg-[var(--btn-secondary-hover)]">
-              Contact Support
+            <div className="pps-tutorial-section">
+
+              <div className="pps-subsection-heading">
+                <div className="pps-preference-icon">
+                  <BookOpen size={24} />
+                </div>
+
+                <div>
+                  <h3>
+                    Tutorial Preferences
+                  </h3>
+
+                  <p>
+                    Manage your onboarding tutorial settings.
+                  </p>
+                </div>
+              </div>
+
+              {/* ENABLED TOGGLE */}
+
+              <div className="pps-tutorial-toggle">
+
+                <div>
+                  <strong>
+                    Tutorial Enabled
+                  </strong>
+
+                  <p>
+                    Enable or disable onboarding tutorials.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+
+                  role="switch"
+                  aria-checked={tutorialEnabled}
+
+                  onClick={
+                    toggleTutorialEnabled
+                  }
+
+                  className={
+                    tutorialEnabled
+                      ? "pps-toggle pps-toggle-on"
+                      : "pps-toggle"
+                  }
+                >
+                  <span
+                    className="pps-toggle-thumb"
+                  />
+
+                  <span className="sr-only">
+                    Toggle tutorials
+                  </span>
+                </button>
+
+              </div>
+
+              {/* RESTART OPTIONS */}
+
+              <div className="pps-tutorial-actions">
+
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        restartSection(
+                          "company-setup"
+                        )
+                      }
+                      className="pps-button-secondary"
+                    >
+                      <RotateCcw size={17} />
+                      Restart Company Setup Tutorial
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        restartSection(
+                          "user-management"
+                        )
+                      }
+                      className="pps-button-secondary"
+                    >
+                      <RotateCcw size={17} />
+                      Restart User Management Tutorial
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    restartSection("job-flow")
+                  }
+                  className="pps-button-secondary"
+                >
+                  <RotateCcw size={17} />
+                  Restart Job Tutorial
+                </button>
+
+              </div>
+
+            </div>
+
+          </SettingsCard>
+
+          {/* SAVE BAR */}
+
+          <div className="pps-save-bar">
+
+            <button
+              type="button"
+              disabled={saving}
+
+              onClick={() =>
+                openResetModal("user")
+              }
+
+              className="pps-button-secondary"
+            >
+              <RotateCcw size={17} />
+              Reset to Defaults
             </button>
+
+            <button
+              type="button"
+              disabled={saving}
+
+              onClick={
+                saveUserPreferences
+              }
+
+              className="pps-button-primary"
+            >
+              <Save size={18} />
+
+              {saving
+                ? "Saving..."
+                : "Save User Preferences"}
+            </button>
+
           </div>
-        )}
-      </div>
-      {/* RESET CONFIRMATION MODAL */}
+        </>
+      )}
+
+      {/* ======================================================
+          SUPPORT
+         ====================================================== */}
+
+      {activeTab === "support" && (
+        <SettingsCard
+          title="Support"
+          icon={Headphones}
+          description="We're here to help with your permitting workflow."
+        >
+          <SettingsLinkContent
+            description="Contact support or submit a request for help."
+            href="/contact"
+            buttonLabel="Contact Support"
+          />
+        </SettingsCard>
+      )}
+
+      {/* ======================================================
+          RESET CONFIRMATION MODAL
+         ====================================================== */}
+
       {showResetModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-[var(--card-bg)] rounded-lg shadow-lg p-[var(--section-gap)] w-full max-w-md">
-            <h3 className="text-xl-d font-semibold mb-[var(--block-gap)]">Reset Preferences</h3>
-            <p className="text-[var(--text-color)] mb-[var(--section-gap)]">
+        <div className="pps-modal-overlay">
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pps-reset-title"
+            className="pps-modal"
+          >
+            <div className="pps-modal-heading">
+
+              <h2 id="pps-reset-title">
+                Reset Preferences
+              </h2>
+
+              <button
+                type="button"
+                onClick={closeResetModal}
+                aria-label="Close reset dialog"
+              >
+                <X size={20} />
+              </button>
+
+            </div>
+
+            <p>
               Are you sure you want to reset all{" "}
-              {resetTarget === "company" ? "company formatting" : "user"} preferences to defaults?
+              {resetTarget === "company"
+                ? "company formatting"
+                : "user"}{" "}
+              preferences to defaults?
             </p>
 
-            <div className="flex justify-end gap-[var(--block-gap)]">
+            <div className="pps-modal-actions">
+
               <button
+                type="button"
                 onClick={closeResetModal}
-                className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-secondary-bg)] text-[var(--btn-secondary-text)] rounded hover:bg-[var(--btn-secondary-hover)]"
+                disabled={saving}
+                className="pps-button-secondary"
               >
                 Cancel
               </button>
 
               <button
-                onClick={async () => {
+                type="button"
+                disabled={saving}
+
+                onClick={() => {
                   if (resetTarget === "company") {
-                    await resetCompanyPreferences();
+                    void resetCompanyPreferences();
                   } else if (resetTarget === "user") {
-                    await resetUserPreferences();
+                    void resetUserPreferences();
                   }
-                  closeResetModal();
                 }}
-                className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] rounded hover:bg-[var(--btn-primary-hover)]"
+
+                className="pps-button-primary"
               >
-                Reset
+                <RotateCcw size={17} />
+
+                {saving
+                  ? "Resetting..."
+                  : "Reset"}
               </button>
+
             </div>
+
           </div>
+
         </div>
       )}
-      {/* TOAST */}
+
+      {/* ======================================================
+          TOAST
+         ====================================================== */}
+
       {toast && (
         <div
-          className={`
-            fixed bottom-6 right-6 px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded shadow-lg 
-            bg-[var(--card-bg)] 
-            text-sm-d-d font-medium
-            ${toast.type === "success" ? "text-green-600" : "text-red-600"}
-          `}
+          role="status"
+          className={
+            toast.type === "success"
+              ? "pps-toast pps-toast-success"
+              : "pps-toast pps-toast-error"
+          }
         >
+          {toast.type === "success" ? (
+            <Check size={19} />
+          ) : (
+            <CircleHelp size={19} />
+          )}
+
           {toast.message}
+
         </div>
       )}
+
     </div>
   );
 }

@@ -14,8 +14,6 @@ import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
 import { FormattingPreferences } from "@/lib/utils/formatters";
 import { ParsedPAData } from "@/lib/propertyAppraiser/types";
-import { parsePAData } from "@/lib/propertyAppraiser/parse";
-import { extractTextFromImage } from "@/lib/ocr";
 
 /* -----------------------------------------------------------
    GENERATE PREVIEWS
@@ -257,38 +255,58 @@ function parsePrice(raw: string | null): number {
    CREATE MINIMAL JOB
 ----------------------------------------------------------- */
 export async function createMinimalJob(companyId: string, createdBy: string) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) throw new Error("Not authenticated.");
+
+  const user = session.user;
+  const activeCompanyId = user.role === "master" ? user.activeCompanyId : user.companyId;
+  if (activeCompanyId !== companyId || createdBy !== user.username) {
+    throw new Error("Not authorized to create a job for this company.");
+  }
+
   const company = await prisma.company.findUnique({
     where: { id: companyId },
+    select: { id: true, companyCode: true },
   });
   if (!company) throw new Error("Company not found.");
 
-  const lastJob = await prisma.job.findFirst({
-    where: { companyId },
-    orderBy: { createdAt: "desc" },
+  // Lock the company record while allocating the local number. All create paths
+  // in this feature use this function, so simultaneous searches cannot collide.
+  const job = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "Company" WHERE "id" = ${companyId} FOR UPDATE
+    `;
+    const lastJob = await tx.job.findFirst({
+      where: { companyId },
+      orderBy: { jobNumber: "desc" },
+      select: { jobNumber: true },
+    });
+    return tx.job.create({
+      data: {
+        companyId,
+        jobNumber: (lastJob?.jobNumber ?? 0) + 1,
+        createdBy: user.username,
+        description: "",
+        status: "new",
+      },
+    });
   });
 
-  const nextJobNumber = lastJob ? lastJob.jobNumber + 1 : 1;
-
-  const job = await prisma.job.create({
-    data: {
-      companyId,
-      jobNumber: nextJobNumber,
-      createdBy,
-      description: "",
-    },
-  });
-
-  const safeCompany = company.companyCode?.replace(/[^a-zA-Z0-9-_]/g, "") ?? "";
-  const safeJobNumber = String(nextJobNumber).replace(/[^0-9]/g, "");
-
-  await supabaseServer.storage
+  const safeCompany = company.companyCode.replace(/[^a-zA-Z0-9-_]/g, "");
+  const { error: storageError } = await supabaseServer.storage
     .from("companies")
-    .upload(`${safeCompany}/jobs/${safeJobNumber}/.keep`, new Uint8Array(), {
+    .upload(`${safeCompany}/jobs/${job.jobNumber}/.keep`, new Uint8Array(), {
       upsert: true,
       contentType: "text/plain",
     });
+  if (storageError) console.error("Minimal job folder initialization:", storageError);
 
-  return job;
+  return {
+    id: job.id,
+    jobNumber: job.jobNumber,
+    companyId: job.companyId,
+    companyCode: company.companyCode,
+  };
 }
 
 interface PADataResultFromEdge {
@@ -300,9 +318,16 @@ interface PADataResultFromEdge {
 }
 
 export async function savePADataAction(jobId: string, paData: PADataResultFromEdge) {
-  const {
-    parsed,
-  } = paData;
+  const session = await getServerSession(authOptions);
+  if (!session?.user) throw new Error("Not authenticated.");
+  const job = await prisma.job.findUnique({ where: { id: jobId } });
+  if (!job) notFound();
+  const user = session.user;
+  const permitted = user.role === "master" ||
+    user.companyId === job.companyId ||
+    user.activeCompanyId === job.companyId;
+  if (!permitted) throw new Error("Not authorized to modify this job.");
+  const { parsed } = paData;
 
   /* -----------------------------------------------------------
      SAVE PARSED DATA DIRECTLY
@@ -446,6 +471,12 @@ export async function uploadSnippetImmediately(jobId: string, file: File) {
     include: { company: true },
   });
   if (!job) throw new Error("Job not found.");
+  const session = await getServerSession(authOptions);
+  if (!session?.user) throw new Error("Not authenticated.");
+  const allowed = session.user.role === "master" ||
+    session.user.companyId === job.companyId ||
+    session.user.activeCompanyId === job.companyId;
+  if (!allowed) throw new Error("Not authorized to upload to this job.");
 
   const mime =
     file.type && file.type.startsWith("image/") ? file.type : "image/png";
@@ -563,6 +594,37 @@ export async function updateJobAction(formData: FormData) {
 
   if (!allowed) redirect("/dashboard");
 
+  // A job can cover multiple trades. The selected types are stored on the
+  // same Job record, while existing per-trade price/description columns remain.
+  const rawJobTypes = formData.get("job_types");
+  let jobTypes = existing.jobTypes;
+  if (rawJobTypes !== null) {
+    let incoming: unknown;
+    try {
+      incoming = JSON.parse(String(rawJobTypes));
+    } catch {
+      throw new Error("Invalid job types payload.");
+    }
+    const allowedTrades = new Set(["windowdoor", "roofing", "mechanical", "electric"]);
+    if (
+      !Array.isArray(incoming) ||
+      incoming.length === 0 ||
+      !incoming.every((trade): trade is string =>
+        typeof trade === "string" && allowedTrades.has(trade)
+      )
+    ) {
+      throw new Error("Select at least one valid job type.");
+    }
+    jobTypes = Array.from(new Set(incoming));
+  }
+
+  const crmNumber = String(formData.get("crm_number") ?? "").trim() || null;
+  const status = String(formData.get("job_status") ?? existing.status ?? "new").trim();
+  const validStatuses = new Set([
+    "open", "new", "prospect", "active", "in-progress", "pending", "on-hold", "completed", "closed",
+  ]);
+  if (!validStatuses.has(status)) throw new Error("Invalid job status.");
+
   const raw = {
     customerName: formData.get("customer_name") as string | null,
     customerPhone: formData.get("customer_phone") as string | null,
@@ -628,13 +690,17 @@ export async function updateJobAction(formData: FormData) {
     )
   : 0;
 
-  // ALWAYS use user-entered description
+  // Preserve the existing project description key used by the form.
   const description =
-    (formData.get("desc_of_improvement") as string | null)?.trim() ?? "";
+    (formData.get("desc_of_improvement") as string | null)?.trim() ??
+    (formData.get("desc_of_improv") as string | null)?.trim() ?? "";
 
   await prisma.job.update({
     where: { id: targetId },
     data: {
+      crmNumber,
+      status,
+      jobTypes,
       customerName: formatted.customerName,
       customerPhone: formatted.customerPhone,
       customerEmail: raw.customerEmail ?? undefined,
@@ -735,18 +801,21 @@ export async function addTemplateAction(jobId: string, path: string) {
     where: { path: cleanPath },
   });
 
-  await prisma.jobDocument.create({
+  const created = await prisma.jobDocument.create({
     data: {
       jobId: existing.id,
       templateId: template?.id ?? null,
-      templateName:
-        template?.name ??
-        cleanPath.split("/").slice(-1)[0] ??
-        cleanPath,
-      templateSourcePath: cleanPath, // now always clean
+      templatePath: cleanPath,
+      templateName: template?.name ?? cleanPath.split("/").slice(-1)[0] ?? cleanPath,
+      templateSourcePath: cleanPath,
       templateOutputPath: null,
     },
   });
+  return {
+    id: created.id,
+    templatePath: cleanPath,
+    templateName: created.templateName,
+  };
 }
 
 /* -----------------------------------------------------------
@@ -794,6 +863,12 @@ export async function deleteJobAction(jobId: string) {
     });
 
     if (!job) throw new Error("Job not found");
+    const allowed = session.user.role === "master" ||
+      session.user.companyId === job.companyId ||
+      session.user.activeCompanyId === job.companyId;
+    if (!allowed) {
+      throw new Error("Not authorized to delete this job.");
+    }
 
     const companyCode = job.company.companyCode;
     const jobNumber = job.jobNumber;
@@ -856,169 +931,19 @@ export async function deleteJobAction(jobId: string) {
    CREATE JOB (FULL SAVE)
 ----------------------------------------------------------- */
 export async function createJobAction(formData: FormData) {
-
   const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
-
-  const user = session.user;
-
-  const jobId = formData.get("job_id") as string | null;
-  const companyId = formData.get("company_id") as string | null;
+  if (!session?.user) redirect("/login");
+  const companyId = String(formData.get("company_id") ?? "");
   if (!companyId) notFound();
 
-  // If job already exists → UPDATE instead of CREATE
-  if (jobId) {
-    return await updateJobAction(formData);
+  // Creating a job through Save & Preview must allocate the number using the
+  // same company-scoped method as OCR or property appraiser search.
+  let jobId = String(formData.get("job_id") ?? "");
+  if (!jobId) {
+    const job = await createMinimalJob(companyId, session.user.username);
+    jobId = job.id;
+    formData.set("job_id", jobId);
   }
 
-  const rawPrice = formData.get("job_price_display") as string | null;
-
-  const jobValue = rawPrice
-    ? Number(
-      rawPrice
-        .replace(/\$/g, "")
-        .replace(/\s/g, "")
-        .replace(/,/g, "")
-    )
-  : 0;
-
-  // Otherwise create a new job (first save)
-  const raw = {
-    customerName: formData.get("customer_name") as string | null,
-    customerPhone: formData.get("customer_phone") as string | null,
-    customerEmail: formData.get("customer_email") as string | null,
-    customerAddress: formData.get("customer_address_street") as string | null,
-    customerCity: formData.get("customer_address_city") as string | null,
-    customerState: formData.get("customer_address_state") as string | null,
-    customerZip: formData.get("customer_address_zip") as string | null,
-    legalDescription: formData.get("legal_description") as string | null,
-    subdivision: formData.get("subdivision") as string | null,
-    taxFolioNumber: formData.get("customer_tax_folio") as string | null,
-    roofingJobValue: parsePrice(formData.get("roofing_job_price") as string | null),
-    mechanicalJobValue: parsePrice(formData.get("mech_job_price") as string | null),
-    electricalJobValue: parsePrice(formData.get("elec_job_price") as string | null),
-    roofingDescOfImprov: (formData.get("roofing_desc_of_improv") as string | null)?.trim() ?? "",
-    mechanicalDescOfImprov: (formData.get("mech_desc_of_improv") as string | null)?.trim() ?? "",
-    electricalDescOfImprov: (formData.get("elec_desc_of_improv") as string | null)?.trim() ?? "",
-    jobValue: jobValue,
-  };
-
-  const prefs = await loadPreferences({
-    userId: user.username,
-    companyId,
-  });
-  
-  const formattingPrefs: FormattingPreferences = {
-    addressFormat: prefs.companyPrefs?.defaultAddressFormat ?? "usps",
-    addressCase: prefs.companyPrefs?.defaultAddressCase ?? "title",
-    nameFormat: prefs.companyPrefs?.defaultNameFormat ?? "first-last",
-    nameCase: prefs.companyPrefs?.defaultNameCase ?? "title",
-    phoneFormat: prefs.companyPrefs?.defaultPhoneFormat ?? "parentheses",
-    documentFont: prefs.companyPrefs?.defaultDocumentFont ?? "inter",
-  };
-  
-
-  const formatted = formatJobFields(
-    {
-      customerName: raw.customerName ?? undefined,
-      customerPhone: raw.customerPhone ?? undefined,
-      customerAddress: raw.customerAddress ?? undefined,
-      customerCity: raw.customerCity ?? undefined,
-      customerState: raw.customerState ?? undefined,
-      customerZip: raw.customerZip ?? undefined,
-      legalDescription: raw.legalDescription ?? undefined,
-      jobValue,
-    },
-    formattingPrefs
-  );
-
-  const templatePaths = JSON.parse(
-    (formData.get("template_paths") as string) ?? "[]"
-  ) as string[];
-
-  const companyDocumentPaths = JSON.parse(
-    (formData.get("company_document_paths") as string) ?? "[]"
-  ) as string[];
-
-  // Compute next jobNumber
-  const lastJob = await prisma.job.findFirst({
-    where: { companyId },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const nextJobNumber = lastJob ? lastJob.jobNumber + 1 : 1;
-
-  // Create new job
-  const job = await prisma.job.create({
-    data: {
-      companyId,
-      createdBy: user.username,
-      description:
-        (formData.get("desc_of_improvement") as string | null)?.trim() ?? "",
-      jobNumber: nextJobNumber,
-
-      // CUSTOMER (formatted)
-      customerName: formatted.customerName,
-      customerPhone: formatted.customerPhone,
-      customerEmail: raw.customerEmail ?? undefined,
-      customerAddress: formatted.customerAddress ?? undefined,
-      customerCity: formatted.customerCity,
-      customerState: formatted.customerState,
-      customerZip: formatted.customerZip,
-      legalDescription:
-        formatted.legalDescription ?? raw.legalDescription ?? undefined,
-      subdivision: raw.subdivision ?? undefined,
-      taxFolioNumber: raw.taxFolioNumber ?? undefined,
-      jobValue: jobValue,
-      roofingJobValue: raw.roofingJobValue,
-      mechanicalJobValue: raw.mechanicalJobValue,
-      electricJobValue: raw.electricalJobValue,
-  
-      roofingDescOfImprov: raw.roofingDescOfImprov,
-      mechanicalDescOfImprov: raw.mechanicalDescOfImprov,
-      electricDescOfImprov: raw.electricalDescOfImprov,
-    },
-  });
-
-  // TEMPLATES
-  for (const path of templatePaths) {
-    const cleanPath = path.replace(/\\/g, "/");
-  
-    const template = await prisma.formTemplate.findFirst({
-      where: { path: cleanPath },
-    });
-  
-    await prisma.jobDocument.create({
-      data: {
-        jobId: job.id,
-        templateId: template?.id ?? null,
-        templatePath: cleanPath,
-        templateSourcePath: cleanPath,
-        templateName:
-          template?.name ??
-          cleanPath.split("/").slice(-1)[0] ??
-          cleanPath,
-        templateOutputPath: null,
-      },
-    });
-  }
-  
-  // COMPANY DOCS
-  for (const path of companyDocumentPaths) {
-    const cleanPath = path.replace(/\\/g, "/");
-  
-    await prisma.jobDocument.create({
-      data: {
-        jobId: job.id,
-        templateId: null,
-        templatePath: cleanPath,
-        templateSourcePath: cleanPath,
-        templateName: cleanPath.split("/").slice(-1)[0] ?? cleanPath,
-        templateOutputPath: null,
-      },
-    });
-  }
-
-  await generatePreviews(job.id);
-  redirect(`/dashboard/jobs/${job.id}/preview`);  
-} 
+  return updateJobAction(formData);
+}

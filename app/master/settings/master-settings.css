@@ -1,0 +1,85 @@
+/* Master Settings, scoped so other Master Portal pages stay unchanged. */
+.master-root .mset-page { width: 100%; min-width: 0; padding-bottom: clamp(1.5rem, 3vw, 3rem); }
+.master-root .mset-content { padding: clamp(1rem, 1.6vw, 1.65rem); }
+.master-root .mset-tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(.45rem, .7vw, .85rem); margin-bottom: clamp(1rem, 1.8vw, 1.75rem); }
+.master-root .mset-tab { min-width: 0; min-height: 4.8rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: .65rem .45rem; border: 1px solid var(--border-color); border-radius: .9rem; background: var(--card-bg); box-shadow: 0 .3rem .9rem rgba(22, 70, 127, .09); color: var(--text-color); font-size: clamp(.69rem, .78vw, .87rem); font-weight: 800; text-align: center; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; }
+.master-root .mset-tab svg { flex-shrink: 0; }
+.master-root .mset-tab:hover { border-color: #7aaefa; background: var(--selected-bg); transform: translateY(-1px); }
+.master-root .mset-tab-active, .master-root .mset-tab-active:hover { background: linear-gradient(145deg, #0777fa, #0053eb); border-color: #0874fa; color: white; }
+.master-root .mset-panel { min-width: 0; min-height: min(58vh, 42rem); padding: clamp(1rem, 1.7vw, 1.75rem); border: 1px solid var(--border-color); border-radius: 1.2rem; background: var(--card-bg); box-shadow: 0 .4rem 1.25rem rgba(24, 65, 117, .085); }
+.master-root .mset-panel-heading { display: flex; align-items: center; gap: 1.2rem; padding-bottom: clamp(1rem, 1.5vw, 1.5rem); border-bottom: 1px solid var(--border-color); }
+.master-root .mset-heading-icon, .master-root .mset-small-icon { display: grid; flex-shrink: 0; place-items: center; color: #0575fa; background: #e8f2ff; border-radius: .9rem; }
+.master-root .mset-heading-icon { width: clamp(3.4rem, 4.2vw, 4.2rem); height: clamp(3.4rem, 4.2vw, 4.2rem); }
+.master-root .mset-panel-heading h2 { font-size: clamp(1.25rem, 1.65vw, 1.7rem); font-weight: 850; letter-spacing: -.03em; line-height: 1.2; }
+.master-root .mset-panel-heading p { margin-top: .28rem; font-size: clamp(.82rem, 1vw, 1rem); line-height: 1.45; color: var(--text-color); opacity: .77; }
+.master-root .mset-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; gap: .8rem; padding: clamp(2rem, 4vw, 4.25rem) 1rem; }
+.master-root .mset-placeholder-icon { display: grid; place-items: center; width: 7rem; height: 7rem; margin-bottom: .35rem; border-radius: 2rem; background: linear-gradient(145deg, #f0f7ff, #deedff); color: #0874fb; box-shadow: inset 0 0 0 1px #d5e6ff; }
+.master-root .mset-placeholder h3 { max-width: 42rem; font-size: clamp(1.35rem, 2vw, 2rem); letter-spacing: -.03em; line-height: 1.2; font-weight: 850; }
+.master-root .mset-placeholder p { max-width: 43rem; font-size: clamp(.9rem, 1.1vw, 1.07rem); line-height: 1.55; color: var(--text-color); opacity: .78; }
+.master-root .mset-primary-button, .master-root .mset-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 2.75rem; padding: .7rem 1.45rem; border-radius: .85rem; border: 1px solid transparent; font-size: .9rem; font-weight: 800; text-decoration: none; white-space: normal; text-align: center; transition: background .15s, border-color .15s; }
+.master-root .mset-primary-button { color: white; background: linear-gradient(135deg, #0878ff, #0054ec); border-color: #0571fa; box-shadow: 0 .25rem .65rem rgba(5, 100, 240, .18); }
+.master-root .mset-primary-button:hover:not(:disabled) { background: #0055c9; }
+.master-root .mset-secondary-button { color: var(--text-color); background: var(--card-bg); border-color: #c2d4ed; }
+.master-root .mset-secondary-button:hover:not(:disabled) { background: var(--selected-bg); }
+.master-root .mset-primary-button:disabled, .master-root .mset-secondary-button:disabled { opacity: .68; cursor: not-allowed; }
+.master-root .mset-soon-pill { font-size: .78rem; font-weight: 800; color: #0867db; background: #e7f1ff; border: 1px solid #c4dbfb; border-radius: 999px; padding: .4rem .8rem; }
+/* CSS-built illustration. No static image assets needed. */
+.master-root .mset-subscription { padding-top: clamp(1.3rem, 3vw, 3rem); }
+.master-root .mset-subscription-art { position: relative; width: min(100%, 20rem); height: 11.4rem; margin: 0 auto .5rem; }
+.master-root .mset-art-card { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; padding: 1.15rem; height: 8.5rem; width: 7.6rem; top: 2.4rem; border: 2px solid #bcd8ff; border-radius: 1.1rem; background: linear-gradient(145deg, #fff, #eff6ff); box-shadow: 0 .5rem 1.2rem rgba(30, 105, 208, .06); }
+.master-root .mset-art-left { left: .2rem; transform: rotate(-11deg); }
+.master-root .mset-art-right { right: .2rem; transform: rotate(11deg); }
+.master-root .mset-art-card span { display: block; width: 85%; height: .5rem; border-radius: 999px; background: #c5dcfc; }
+.master-root .mset-art-card span:nth-child(3) { width: 58%; }
+.master-root .mset-art-main { left: 50%; top: .7rem; transform: translateX(-50%); width: 8.5rem; height: 9.8rem; border-color: #368aff; align-items: center; justify-content: center; z-index: 2; color: #0874ff; box-shadow: 0 .55rem 1rem rgba(1, 94, 237, .14); }
+.master-root .mset-art-main span { height: .55rem; }
+.master-root .mset-under-button { font-size: .76rem; opacity: .65; }
+/* User preference radio options and previews */
+.master-root .mset-user-prefs { padding-top: .2rem; }
+.master-root .mset-preference-row { display: grid; grid-template-columns: minmax(11rem, .9fr) minmax(0, 2.3fr) minmax(11rem, 1fr); align-items: center; gap: clamp(.8rem, 1.5vw, 1.4rem); padding: clamp(1rem, 1.4vw, 1.35rem) 0; border-bottom: 1px solid var(--border-color); }
+.master-root .mset-preference-row:last-child { border-bottom: 0; }
+.master-root .mset-preference-name { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.master-root .mset-preference-name h3 { font-size: .95rem; font-weight: 800; }
+.master-root .mset-small-icon { width: 3rem; height: 3rem; }
+.master-root .mset-options { display: flex; flex-wrap: wrap; gap: .6rem; align-items: stretch; min-width: 0; }
+.master-root .mset-choice { position: relative; display: inline-flex; align-items: center; gap: .6rem; min-height: 2.7rem; padding: .6rem .9rem; border: 1px solid #cbd9ef; border-radius: .75rem; background: var(--card-bg); color: var(--text-color); font-size: .85rem; font-weight: 750; cursor: pointer; }
+.master-root .mset-choice-active { border-color: #086dff; background: #e6f1ff; color: #074bba; }
+.master-root .mset-choice input { position: absolute; height: 1px; width: 1px; opacity: 0; }
+.master-root .mset-choice:focus-within { outline: 3px solid #94c5ff; outline-offset: 2px; }
+.master-root .mset-choice-dot { display: inline-block; flex-shrink: 0; width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid #b5c5de; background: white; }
+.master-root .mset-choice-active .mset-choice-dot { border: .32rem solid #0872f5; }
+.master-root .mset-preference-preview { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 3.7rem; border: 1px solid #c5d7f0; border-radius: .8rem; background: linear-gradient(135deg, #f9fbff, #ecf4ff); padding: .55rem 1rem; }
+.master-root .mset-preference-preview span { font-size: .75rem; color: #556f99; }
+.master-root .mset-preference-preview strong { font-size: .95rem; line-height: 1.3; color: #0c1a3e; overflow-wrap: anywhere; }
+.master-root .mset-loading { padding: 2rem 0; opacity: .75; }
+.master-root .mset-actions-area { display: flex; flex-direction: column; gap: .7rem; margin-top: 1.25rem; }
+.master-root .mset-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; padding: .8rem 1rem; border: 1px solid var(--border-color); border-radius: 1rem; background: var(--card-bg); box-shadow: 0 .3rem 1.05rem rgba(22, 65, 127, .09); }
+.master-root .mset-notice { display: flex; align-items: center; gap: .55rem; border: 1px solid var(--border-color); border-radius: .7rem; padding: .6rem .9rem; background: var(--card-bg); font-size: .85rem; }
+.master-root .mset-notice-success { border-color: #a6dfbb; color: #18733f; }
+.master-root .mset-notice-error { border-color: #f1bbbb; color: #b42323; }
+.master-root .mset-notice-info { border-color: #b9d5f8; color: #0759be; }
+.master-root[data-theme="dark"] .mset-heading-icon, .master-root[data-theme="dark"] .mset-small-icon { color: #9eccff; background: #24466e; }
+.master-root[data-theme="dark"] .mset-choice-active { background: #24466e; color: #eef6ff; }
+.master-root[data-theme="dark"] .mset-preference-preview { background: #203a5a; }
+.master-root[data-theme="dark"] .mset-preference-preview span { color: #bcd4f1; }
+.master-root[data-theme="dark"] .mset-preference-preview strong { color: white; }
+.master-root[data-theme="dark"] .mset-placeholder-icon { background: #204264; color: #98ccff; box-shadow: inset 0 0 0 1px #3a5676; }
+.master-root[data-theme="dark"] .mset-art-card { background: #263d5b; border-color: #5474a0; }
+.master-root[data-theme="dark"] .mset-art-main { border-color: #398ffe; }
+.master-root[data-theme="dark"] .mset-soon-pill { background: #214775; color: #c7e4ff; border-color: #5275a7; }
+@media (max-width: 1100px) {
+  .master-root .mset-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .master-root .mset-preference-row { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .master-root .mset-preference-preview { grid-column: 2; }
+}
+@media (max-width: 700px) {
+  .master-root .mset-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .master-root .mset-tab { min-height: 3.8rem; flex-direction: row; justify-content: flex-start; text-align: left; padding: .65rem .8rem; }
+  .master-root .mset-tab svg { width: 1.25rem; }
+  .master-root .mset-preference-row { grid-template-columns: minmax(0, 1fr); }
+  .master-root .mset-preference-preview { grid-column: auto; }
+  .master-root .mset-actions > button { flex: 1 1 100%; }
+  .master-root .mset-panel-heading { align-items: flex-start; gap: .75rem; }
+  .master-root .mset-heading-icon { width: 3rem; height: 3rem; }
+  .master-root .mset-placeholder { padding-inline: .3rem; }
+}

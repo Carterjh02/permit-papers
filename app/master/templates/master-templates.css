@@ -1,0 +1,245 @@
+/* ============================================================
+   MASTER TEMPLATES
+   Scoped to Master Portal. Does not change the shared FolderTree
+   or the navigation used by other areas of PermitPapers.
+   ============================================================ */
+
+.master-root .mt-page {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100dvh - 4rem);
+  padding-bottom: clamp(1.5rem, 3vw, 3rem);
+  background: radial-gradient(ellipse at 86% 18%, rgba(51, 136, 245, .09), transparent 45%);
+}
+
+.master-root .mt-hero {
+  min-height: clamp(9.3rem, 13vw, 12rem);
+}
+
+.master-root .mt-hero-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.master-root .mt-hero-layout > div { min-width: 0; }
+
+.master-root .mt-content {
+  padding: clamp(.85rem, 1.5vw, 1.65rem) clamp(.8rem, 2.2vw, 2.35rem);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(.9rem, 1.3vw, 1.45rem);
+}
+
+.master-root .mt-primary-button,
+.master-root .mt-outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  min-height: 2.7rem;
+  padding: .67rem 1.2rem;
+  border: 1px solid #076af4;
+  border-radius: 2rem;
+  color: #fff;
+  background: #0868ef;
+  font-size: .9rem;
+  font-weight: 750;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.master-root .mt-primary-button:hover { background: #004cc4; border-color: #004cc4; }
+.master-root .mt-outline-button { background: var(--card-bg); color: #0868ef; border-color: #a8c8fb; }
+.master-root .mt-outline-button:hover { background: var(--selected-bg); border-color: #0868ef; }
+.master-root .mt-primary-button:focus-visible,
+.master-root .mt-outline-button:focus-visible,
+.master-root .mt-tree-name-button:focus-visible,
+.master-root .mt-chevron-button:focus-visible,
+.master-root .mt-more-button:focus-visible {
+  outline: 3px solid rgba(8, 104, 239, .28);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------
+   Folder table cards
+   ------------------------------------------------------------ */
+
+.master-root .mt-section {
+  min-width: 0;
+  border-radius: 1.05rem;
+  padding: clamp(.9rem, 1.5vw, 1.5rem);
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 .35rem 1.4rem rgba(25, 75, 135, .075);
+}
+
+.master-root .mt-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: .8rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.master-root .mt-section-heading { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.master-root .mt-section-heading > div { min-width: 0; }
+.master-root .mt-section-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: .8rem;
+  background: #e6f1ff;
+  color: #0871f8;
+}
+.master-root .mt-section-heading h2 { font-size: clamp(1.05rem, 1.35vw, 1.45rem); font-weight: 800; line-height: 1.2; }
+.master-root .mt-section-heading p { margin-top: .15rem; font-size: clamp(.77rem, .9vw, .9rem); color: var(--text-color); opacity: .78; }
+.master-root .mt-folder-count {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .5rem .85rem;
+  border-radius: 2rem;
+  background: #e5efff;
+  color: #072056;
+  font-size: .77rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.master-root .mt-folder-count svg { color: #0871f8; }
+
+/* ------------------------------------------------------------
+   Independent search and expansion controls per library
+   ------------------------------------------------------------ */
+
+.master-root .mt-tree-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .85rem;
+  margin: .75rem 0 .8rem;
+}
+.master-root .mt-tree-search { position: relative; display: flex; align-items: center; min-width: min(100%, 18rem); width: min(46%, 38rem); }
+.master-root .mt-tree-search > svg { position: absolute; left: .9rem; pointer-events: none; color: #0868ef; }
+.master-root .mt-tree-search input {
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .55rem 2.5rem .55rem 2.8rem;
+  border: 1px solid #bed1ef;
+  border-radius: 2rem;
+  background: var(--input-bg);
+  color: var(--text-color);
+  font-size: .88rem;
+  outline: none;
+}
+.master-root .mt-tree-search input:focus { border-color: #0868ef; box-shadow: 0 0 0 3px rgba(8,104,239,.09); }
+.master-root .mt-clear-search { position: absolute; right: .65rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: var(--text-color); opacity: .65; }
+.master-root .mt-tree-control-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.master-root .mt-tree-control-actions .mt-outline-button { min-height: 2.45rem; padding: .5rem .95rem; font-size: .79rem; border-radius: 2rem; }
+
+/* ------------------------------------------------------------
+   Responsive folder/file table
+   ------------------------------------------------------------ */
+
+.master-root .mt-table-scroll { width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.master-root .mt-tree-table { width: 100%; min-width: 35rem; border-collapse: collapse; color: var(--text-color); font-size: .85rem; }
+.master-root .mt-tree-table th { padding: .48rem .75rem; text-align: left; background: var(--selected-bg); font-size: .78rem; font-weight: 800; }
+.master-root .mt-tree-table th:first-child { width: 57%; border-radius: .35rem 0 0 .35rem; }
+.master-root .mt-tree-table th:nth-child(2) { width: 16%; }
+.master-root .mt-tree-table th:nth-child(3) { width: 20%; }
+.master-root .mt-tree-table th:last-child { width: 7%; border-radius: 0 .35rem .35rem 0; }
+.master-root .mt-tree-table td { padding: .25rem .7rem; border-bottom: 1px solid var(--border-color); vertical-align: middle; }
+.master-root .mt-tree-row:hover { background: var(--selected-bg); }
+.master-root .mt-tree-name { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.master-root .mt-tree-name-button { min-width: 0; overflow-wrap: anywhere; text-align: left; color: var(--text-color); font-size: .82rem; font-weight: 750; padding: .12rem 0; }
+.master-root .mt-tree-name-button:hover { color: #0068ed; }
+.master-root .mt-chevron-button, .master-root .mt-chevron-spacer { display: grid; place-items: center; width: 1.2rem; height: 1.7rem; flex-shrink: 0; color: var(--text-color); }
+.master-root .mt-folder-icon { flex-shrink: 0; fill: #ffbc1d; stroke: #e3a000; }
+.master-root .mt-file-icon { flex-shrink: 0; color: #006dfa; }
+.master-root .mt-items-count { white-space: nowrap; color: var(--text-color); font-size: .81rem; }
+.master-root .mt-type-pill { display: inline-flex; align-items: center; justify-content: center; padding: .14rem .7rem; border-radius: 2rem; background: #dceaff; color: #075cf2; font-size: .75rem; font-weight: 650; }
+.master-root .mt-type-file { background: #ebf1fb; color: #496085; }
+.master-root .mt-actions-heading { text-align: right; }
+.master-root .mt-menu-cell { text-align: right; }
+.master-root .mt-row-menu-wrap { position: relative; display: inline-flex; justify-content: flex-end; }
+.master-root .mt-more-button { display: grid; place-items: center; width: 2.25rem; height: 1.65rem; color: #0a1c44; border-radius: 2rem; background: #eef3ff; cursor: pointer; }
+.master-root .mt-more-button:hover { background: #d7e7ff; }
+.master-root .mt-row-menu { position: absolute; top: calc(100% + .25rem); right: 0; z-index: 70; min-width: 10.5rem; padding: .3rem; border-radius: .65rem; border: 1px solid #c8d9f2; background: #fff; color: #102348; box-shadow: 0 .6rem 1.2rem rgba(22, 63, 119, .15); text-align: left; }
+.master-root .mt-row-menu button { width: 100%; display: block; text-align: left; padding: .55rem .65rem; border-radius: .4rem; font-size: .77rem; font-weight: 650; }
+.master-root .mt-row-menu button:hover { background: #e8f2ff; color: #075af1; }
+.master-root .mt-menu-empty { display: block; padding: .5rem; font-size: .77rem; }
+.master-root .mt-tree-empty,
+.master-root .mt-empty-folder { padding: 1rem !important; color: var(--text-color); opacity: .7; font-size: .8rem; text-align: center; }
+
+/* ------------------------------------------------------------
+   Upload page and batch mapping: same cards and accent styles
+   ------------------------------------------------------------ */
+
+.master-root .mt-upload-body { padding-top: 1rem; }
+.master-root .mt-upload-instructions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1.25rem; background: var(--selected-bg); border-radius: .9rem; }
+.master-root .mt-upload-instructions > svg { color: #0868ef; flex-shrink: 0; }
+.master-root .mt-upload-instructions > div { flex: 1; min-width: min(100%,12rem); }
+.master-root .mt-upload-instructions strong { font-size: .95rem; font-weight: 800; }
+.master-root .mt-upload-instructions p { margin-top: .3rem; font-size: .84rem; line-height: 1.5; opacity: .8; }
+.master-root .mt-upload-results { margin-top: 1rem; border: 1px solid var(--border-color); border-radius: .85rem; overflow: hidden; }
+.master-root .mt-upload-results-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; background: var(--selected-bg); padding: .75rem 1rem; }
+.master-root .mt-upload-results-heading h3 { font-size: .9rem; font-weight: 800; }
+.master-root .mt-upload-results-heading span { display: inline-flex; align-items: center; gap: .35rem; font-size: .76rem; color: #0868ef; }
+.master-root .mt-upload-results ul { padding: .7rem 1rem; max-height: 20rem; overflow: auto; }
+.master-root .mt-upload-results li { display: flex; align-items: center; gap: .65rem; padding: .5rem 0; font-size: .83rem; overflow-wrap: anywhere; }
+.master-root .mt-upload-results li svg { flex-shrink: 0; color: #0868ef; }
+.master-root .mt-upload-results li + li { border-top: 1px solid var(--border-color); }
+.master-root .mt-upload-results-footer { display: flex; justify-content: flex-end; padding: .9rem 1rem; border-top: 1px solid var(--border-color); }
+.master-root .mt-mapping-instructions { font-size: .9rem; opacity: .85; }
+.master-root .mt-path-label { overflow-wrap: anywhere; }
+.master-root .mt-mapping-fields { padding-top: 1rem; }
+.master-root .mt-mapping-empty { font-size: .88rem; opacity: .7; padding: .7rem; }
+.master-root .mt-mapping-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.master-root .mt-mapping-table th { padding: .6rem .75rem; text-align: left; background: var(--selected-bg); font-weight: 800; }
+.master-root .mt-mapping-table th:first-child { width: 42%; }
+.master-root .mt-mapping-table td { padding: .6rem .75rem; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.master-root .mt-mapping-input { width: 100%; min-width: 0; padding: .55rem .75rem; color: var(--text-color); background: var(--input-bg); border: 1px solid var(--border-color); border-radius: .6rem; }
+.master-root .mt-mapping-input:focus { outline: 2px solid rgba(8,104,239,.45); border-color: #0868ef; }
+.master-root .mt-save-bar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .8rem; padding: .85rem 1rem; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: .9rem; box-shadow: 0 .3rem 1rem rgba(20, 65, 120, .08); }
+
+.master-root[data-theme="dark"] .mt-section-icon,
+.master-root[data-theme="dark"] .mt-folder-count,
+.master-root[data-theme="dark"] .mt-type-pill { background: #214267; color: #b9dcff; }
+.master-root[data-theme="dark"] .mt-more-button { background: #28476b; color: #eaf4ff; }
+.master-root[data-theme="dark"] .mt-row-menu { background: #172c4c; color: #edf5ff; border-color: #315078; }
+.master-root[data-theme="dark"] .mt-row-menu button:hover { background: #2d4b71; color: #fff; }
+
+@media (max-width: 900px) {
+  .master-root .mt-tree-search { width: min(100%, 24rem); flex: 1 1 19rem; }
+  .master-root .mt-tree-control-actions { flex: 1 1 auto; justify-content: flex-end; }
+  .master-root .mt-hero { align-items: flex-start; }
+}
+@media (max-width: 600px) {
+  .master-root .mt-content { padding: .85rem .65rem; }
+  .master-root .mt-hero { padding: 1.1rem .9rem; }
+  .master-root .mt-hero-layout { align-items: flex-start; }
+  .master-root .mt-hero-layout .mt-primary-button,
+  .master-root .mt-hero-layout .mt-outline-button { width: 100%; }
+  .master-root .mt-section { padding: .8rem; }
+  .master-root .mt-section-icon { width: 2.65rem; height: 2.65rem; }
+  .master-root .mt-section-head { align-items: flex-start; }
+  .master-root .mt-tree-control-actions { justify-content: flex-start; width: 100%; }
+  .master-root .mt-tree-control-actions .mt-outline-button { flex: 1; }
+  .master-root .mt-save-bar > * { flex: 1; }
+  .master-root .mt-upload-instructions .mt-primary-button { width: 100%; }
+  .master-root .mt-upload-results-footer .mt-primary-button { width: 100%; }
+}
+
+/* Keep row actions visible outside the horizontally scrollable table. */
+.master-root .mt-row-menu-portal { position: fixed; right: auto; z-index: 1200; }

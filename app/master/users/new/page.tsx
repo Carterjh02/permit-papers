@@ -1,135 +1,93 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
-import Link from "next/link";
 import bcrypt from "bcryptjs";
-import { TypeAheadSelect } from "@/app/components/TypeAheadSelect";
 import { Prisma } from "@prisma/client";
+import { ArrowLeft, Plus } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { MasterNewUserFields } from "../MasterUserFields";
+import "../master-users.css";
 
 export default async function MasterNewUserPage() {
   const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
+  if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
   const companies = await prisma.company.findMany({
     orderBy: { name: "asc" },
+    select: { id: true, name: true },
   });
 
   async function createUser(formData: FormData) {
     "use server";
-
     const currentSession = await getServerSession(authOptions);
-    if (!currentSession || currentSession.user.role !== "master") {
+    if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }
 
-    const username = (formData.get("username") as string)?.trim();
-    const email = (formData.get("email") as string)?.trim() || null;
-    const password = formData.get("password") as string;
-    const role = formData.get("role") as "master" | "admin" | "user";
+    const username = String(formData.get("username") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim() || null;
+    const password = String(formData.get("password") ?? "");
+    const confirmPassword = String(formData.get("confirmPassword") ?? "");
+    const submittedRole = String(formData.get("role") ?? "");
+    const companyId = String(formData.get("companyId") ?? "").trim() || null;
 
-    let companyId = formData.get("companyId") as string | null;
-    if (!companyId || companyId.trim() === "") {
-      companyId = null;
+    if (!username) throw new Error("Username is required.");
+    if (password.length < 6) throw new Error("Password must contain at least 6 characters.");
+    if (password !== confirmPassword) throw new Error("Passwords do not match.");
+    if (!["master", "admin", "user"].includes(submittedRole)) {
+      throw new Error("Invalid user role.");
     }
-
-    if (!username || !password) {
-      throw new Error("Username and password are required.");
+    if (submittedRole !== "master" && !companyId) {
+      throw new Error("Admin and User accounts require a company.");
     }
-
-    if (role !== "master" && !companyId) {
-      throw new Error("Non-master users must be assigned to a company.");
+    if (companyId) {
+      const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
+      if (!company) throw new Error("The selected company does not exist.");
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-
     try {
       await prisma.user.create({
         data: {
           username,
           passwordHash,
-          role,
+          role: submittedRole,
           email,
           companyId,
           activeCompanyId: companyId,
         },
       });
-    } catch (err: unknown) {
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === "P2002"
-      ) {
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         throw new Error("Username already exists. Choose another.");
       }
-      throw err;
+      throw error;
     }
-
     redirect("/master/users");
   }
 
   return (
-    <div className="page-container space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">New User</h1>
-        <Link href="/master/users" className="btn btn-secondary">
-          Back to Users
-        </Link>
-      </div>
-
-      <form action={createUser} className="card p-6 space-y-4 max-w-xl">
-        <div>
-          <label className="block text-sm font-medium">Username</label>
-          <input name="username" className="input" required />
+    <div className="mu-page">
+      <section className="master-hero mu-page-hero">
+        <div className="master-hero-content">
+          <p className="master-eyebrow">Users</p>
+          <h1>Add New User</h1>
+          <p>Create a new platform user, assign their role, and set company access.</p>
+          <span className="master-hero-underline" aria-hidden="true" />
         </div>
+        <Link href="/master/users" className="mu-outline mu-hero-action"><ArrowLeft size={19} /> Back to Users</Link>
+      </section>
 
-        <div>
-          <label className="block text-sm font-medium">Email</label>
-          <input name="email" type="email" className="input" />
+      <form action={createUser} className="mu-content mu-create-form">
+        <MasterNewUserFields companies={companies} />
+        <div className="mu-form-actions">
+          <Link href="/master/users" className="mu-outline">Cancel</Link>
+          <button type="submit" className="mu-primary"><Plus size={20} /> Create User</button>
         </div>
-
-        <div>
-          <label className="block text-sm font-medium">Password</label>
-          <input
-            name="password"
-            type="password"
-            className="input"
-            required
-            minLength={6}
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">Role</label>
-          <select name="role" defaultValue="admin" className="input">
-            <option value="master">Master</option>
-            <option value="admin">Admin</option>
-            <option value="user">User</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">
-            Company (required for admin/user)
-          </label>
-          <TypeAheadSelect
-            name="companyId"
-            className="input"
-            options={[
-              { value: "", label: "— No company (master only) —" },
-              ...companies.map((c) => ({
-                value: c.id,
-                label: c.name,
-              })),
-            ]}
-          />
-        </div>
-
-        <button type="submit" className="btn btn-primary">
-          Create User
-        </button>
       </form>
     </div>
   );

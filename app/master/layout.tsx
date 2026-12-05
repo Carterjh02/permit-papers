@@ -1,48 +1,32 @@
-import Link from "next/link";
-import Image from "next/image";
-import LogoutButton from "./LogoutButton";
+import type { ReactNode } from "react";
+import { getServerSession } from "next-auth";
+import { redirect } from "next/navigation";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import MasterNav from "./MasterNav";
 import "./master.css";
 
 interface MasterLayoutProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
-export default function MasterLayout({ children }: MasterLayoutProps) {
+export default async function MasterLayout({ children }: MasterLayoutProps) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) redirect("/login");
+  if (session.user.role !== "master") redirect("/dashboard");
+
+  const displayName =
+    session.user.username || session.user.name || "Master Account";
+
   return (
     <div
-      className="master-root min-h-screen flex flex-col"
-      data-theme="dark"
+      className="master-root"
+      data-theme="light"
       data-font="inter"
       data-density="comfortable"
     >
-      <nav className="bg-[var(--nav-bg)] border-b border-[var(--border-color)] shadow-sm sticky top-0 z-50 py-4 sm:py-5">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-
-          {/* Logo */}
-          <Link href="/" className="flex items-center">
-            <Image
-              src="/logos/logo-permitpapers-plain.png"
-              alt="Permit Papers"
-              width={320}
-              height={85}
-              className="h-20 w-auto sm:h-16"
-              priority
-            />
-          </Link>
-
-          <div className="flex items-center gap-6 text-[var(--text-color)]">
-            <Link href="/master" className="hover:text-[var(--accent-color)]">Dashboard</Link>
-            <Link href="/master/companies" className="hover:text-[var(--accent-color)]">Companies</Link>
-            <Link href="/master/users" className="hover:text-[var(--accent-color)]">Users</Link>
-            <Link href="/master/templates" className="hover:text-[var(--accent-color)]">Templates</Link>
-            <Link href="/master/settings" className="hover:text-[var(--accent-color)]">Settings</Link>
-
-            <LogoutButton />
-          </div>
-        </div>
-      </nav>
-
-      <main className="flex-1 bg-[var(--page-bg)] text-[var(--text-color)]">
+      <MasterNav displayName={displayName} />
+      <main id="master-content" className="master-main">
         {children}
       </main>
     </div>

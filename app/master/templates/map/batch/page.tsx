@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { ArrowLeft, FileText, Save } from "lucide-react";
+import "../../master-templates.css";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { extractPdfFieldsServer } from "@/lib/pdf/extractFieldsServer";
@@ -87,61 +90,89 @@ export default async function BatchMappingPage(props: {
   }
 
   return (
-    <form action={saveBatchMappings} className="p-10 space-y-10">
-      <h1 className="text-3xl font-bold">Batch Template Mapping</h1>
-
-      <p className="text-[var(--text-color)]">
-        Map all uploaded templates in one batch. When finished, click{" "}
-        <b>Save All Mappings</b>.
-      </p>
-
-      <input
-        type="hidden"
-        name="templateIds"
-        value={templates.map((t) => t.id).join(",")}
-      />
-
-      {templateData.map((t) => (
-        <div
-          key={t.id}
-          className="border rounded-lg p-6 bg-[var(--card-bg)] space-y-4"
-        >
-          <h2 className="text-xl font-semibold">
-            {t.name} <span className="text-[var(--text-color)] text-sm">({t.path})</span>
-          </h2>
-
-          {t.fields.length === 0 ? (
-            <p className="text-[var(--text-color)]">No fields detected in this PDF.</p>
-          ) : (
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 pr-4">PDF Field</th>
-                  <th className="text-left py-2 pr-4">Map To</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {t.fields.map((field) => (
-                  <tr key={field} className="border-b last:border-0">
-                    <td className="py-2 pr-4">{field}</td>
-                    <td className="py-2 pr-4">
-                      <input
-                        className="input w-full"
-                        name={`map_${t.id}_${field}`}
-                        placeholder="job.customerName, company.phone, etc."
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+    <div className="mt-page">
+      <section className="master-hero mt-hero">
+        <div className="master-hero-content mt-hero-layout">
+          <div>
+            <p className="master-eyebrow">Templates</p>
+            <h1>Batch Template Mapping</h1>
+            <p>Review fields and map your uploaded templates in one place.</p>
+            <span className="master-hero-underline" aria-hidden="true" />
+          </div>
+          <Link href="/master/templates" className="mt-outline-button mt-back-button">
+            <ArrowLeft size={18} /> Back to Templates
+          </Link>
         </div>
-      ))}
+      </section>
 
-      <button className="btn btn-primary">Save All Mappings</button>
-    </form>
+      <form action={saveBatchMappings} className="mt-content mt-mapping-form">
+        <input
+          type="hidden"
+          name="templateIds"
+          value={templates.map((template) => template.id).join(",")}
+        />
+
+        <p className="mt-mapping-instructions">
+          Map all uploaded templates in one batch. When finished, click
+          <strong> Save All Mappings</strong>.
+        </p>
+
+        {templateData.map((template) => (
+          <section key={template.id} className="mt-section mt-mapping-card">
+            <div className="mt-section-head">
+              <div className="mt-section-heading">
+                <span className="mt-section-icon"><FileText size={23} /></span>
+                <div>
+                  <h2>{template.name}</h2>
+                  <p className="mt-path-label">{template.path}</p>
+                </div>
+              </div>
+              <span className="mt-folder-count">
+                {template.fields.length} {template.fields.length === 1 ? "field" : "fields"}
+              </span>
+            </div>
+
+            <div className="mt-mapping-fields">
+              {template.fields.length === 0 ? (
+                <p className="mt-mapping-empty">No fields detected in this PDF.</p>
+              ) : (
+                <div className="mt-table-scroll">
+                  <table className="mt-mapping-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">PDF Field</th>
+                        <th scope="col">Map To</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {template.fields.map((field) => (
+                        <tr key={field}>
+                          <td>{field}</td>
+                          <td>
+                            <input
+                              className="mt-mapping-input"
+                              name={`map_${template.id}_${field}`}
+                              placeholder="job.customerName, company.phone, etc."
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+        ))}
+
+        <div className="mt-save-bar">
+          <Link href="/master/templates" className="mt-outline-button">Cancel</Link>
+          <button type="submit" className="mt-primary-button">
+            <Save size={18} /> Save All Mappings
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

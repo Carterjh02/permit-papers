@@ -8,7 +8,11 @@ import type { ParsedPAData } from "@/lib/propertyAppraiser/types";
 import { detectCounty } from "@/lib/propertyAppraiser/detectCounty";
 import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
 import { savePADataAction } from "./serverActions";
-import JobTabs from "./JobTabs";
+import {
+  BriefcaseBusiness, UserRound, MapPin, FileText, Paperclip, Search,
+  UploadCloud, Plus, PenTool, FolderOpen, ArrowRight, Save,
+} from "lucide-react";
+import "./JobPages.css";
 
 /* ---------------------------------------------------------
    EditableField
@@ -99,6 +103,15 @@ interface JobFormClientProps {
     legalDescription?: string | null;
     taxFolioNumber?: string | null;
     jobValue?: number | null;
+    roofingJobValue?: number | null;
+    mechanicalJobValue?: number | null;
+    electricJobValue?: number | null;
+    roofingDescOfImprov?: string | null;
+    mechanicalDescOfImprov?: string | null;
+    electricDescOfImprov?: string | null;
+    crmNumber?: string | null;
+    jobTypes?: string[] | null;
+    status?: string | null;
     description?: string | null;
     snippetPath?: string | null;
     snippetSignedUrl?: string | null;
@@ -112,12 +125,15 @@ interface JobFormClientProps {
     templatePath: string;
   }[];
   onSave: (formData: FormData) => Promise<void>;
-  onAddTemplate?: (paths: string[]) => Promise<void> | void;
+  onAddTemplate?: (
+    jobId: string,
+    paths: string[]
+  ) => Promise<{ id: string; templatePath: string; templateName: string }[]>;
   onRemoveTemplate?: (jobDocumentId: string) => Promise<void> | void;
   onCreateMinimalJob: (
     companyId: string,
     createdBy: string
-  ) => Promise<{ id: string }>;
+  ) => Promise<{ id: string; jobNumber: number; companyId: string; companyCode: string }>;
   onUploadSnippet: (
     jobId: string,
     file: File
@@ -141,13 +157,39 @@ interface JobFormClientProps {
 }
 
 interface PaSearchPayload {
-  name?: string;
   address?: string;
   city?: string;
   state?: string;
   zip?: string;
   folio?: string;
   county?: string;
+}
+
+// The existing Job fields already store separate values/descriptions for each trade.
+// Keep these identifiers aligned with the project-detail field names and Prisma jobTypes.
+const JOB_TRADES = [
+  { id: "windowdoor", label: "Window / Door" },
+  { id: "roofing", label: "Roofing" },
+  { id: "mechanical", label: "Mechanical" },
+  { id: "electric", label: "Electrical" },
+] as const;
+
+type JobTrade = (typeof JOB_TRADES)[number]["id"];
+
+function getInitialJobTypes(job?: JobFormClientProps["initialJob"]): JobTrade[] {
+  const stored = (job?.jobTypes ?? []).filter(
+    (value): value is JobTrade => JOB_TRADES.some((trade) => trade.id === value)
+  );
+  if (stored.length) return Array.from(new Set(stored));
+
+  // Legacy records predate the jobTypes column. Infer existing trade values
+  // so old jobs do not silently lose their project types when edited.
+  const inferred: JobTrade[] = [];
+  if (job?.jobValue != null || job?.description?.trim()) inferred.push("windowdoor");
+  if (job?.roofingJobValue != null || job?.roofingDescOfImprov?.trim()) inferred.push("roofing");
+  if (job?.mechanicalJobValue != null || job?.mechanicalDescOfImprov?.trim()) inferred.push("mechanical");
+  if (job?.electricJobValue != null || job?.electricDescOfImprov?.trim()) inferred.push("electric");
+  return inferred.length ? inferred : ["windowdoor"];
 }
 
 export default function JobFormClient({
@@ -182,8 +224,30 @@ export default function JobFormClient({
     companyCode: companyCode,
   });
 
-  {/* Tab State */}
-const [activeTab, setActiveTab] = useState("windowdoor");
+  // A single customer/job may include several kinds of work. Each selected
+  // trade has its own values and description, but shares the customer data.
+  const [selectedJobTypes, setSelectedJobTypes] = useState<JobTrade[]>(() =>
+    getInitialJobTypes(initialJob)
+  );
+  const [activeTab, setActiveTab] = useState<JobTrade>(() =>
+    getInitialJobTypes(initialJob)[0]
+  );
+
+  const toggleJobType = (trade: JobTrade) => {
+    const alreadySelected = selectedJobTypes.includes(trade);
+    if (alreadySelected && selectedJobTypes.length === 1) {
+      showToast("Select at least one job type.");
+      return;
+    }
+    const next = alreadySelected
+      ? selectedJobTypes.filter((item) => item !== trade)
+      : JOB_TRADES.map((item) => item.id).filter(
+          (item) => item === trade || selectedJobTypes.includes(item)
+        );
+    setSelectedJobTypes(next);
+    if (!next.includes(activeTab)) setActiveTab(next[0]);
+    if (!alreadySelected) setActiveTab(trade);
+  };
 
 /* Price formatting helpers */
 const formatWithCommas = (value: string) => {
@@ -206,10 +270,6 @@ const finalizePrice = (value: string) => {
   return `$ ${Number(parts[0]).toLocaleString("en-US")}` +
     (parts[1] ? `.${parts[1]}` : "");
 };
-
-  const normalizedInitialJob = initialJob
-  ? { description: initialJob.description ?? "" }
-  : null;
 
   function applyPaToForm(pa: ParsedPAData | null) {
     if (!pa) return;
@@ -251,21 +311,131 @@ const finalizePrice = (value: string) => {
     });
   }
 
-  const ensureJobExists = async () => {
-    if (localJobId) return localJobId;
+  type JobContext = {
+    id: string;
+    jobNumber: number;
+    companyId: string;
+    companyCode: string;
+  };
 
+  // Share a single creation promise across OCR, PA, document selection and save.
+  const jobContextRef = useRef<Promise<JobContext> | null>(null);
+
+  const ensureJobContext = async (): Promise<JobContext> => {
+    if (jobContextRef.current) return jobContextRef.current;
+    if (localJobId) {
+      const jobNumber = jobMeta.jobNumber ?? initialJob?.jobNumber;
+      if (jobNumber == null || !initialJob?.companyId) {
+        throw new Error("Existing job metadata is incomplete.");
+      }
+      const context = {
+        id: localJobId,
+        jobNumber,
+        companyId: initialJob.companyId,
+        companyCode: jobMeta.companyCode,
+      };
+      jobContextRef.current = Promise.resolve(context);
+      return context;
+    }
     if (!initialJob?.companyId || !initialJob?.createdBy) {
-      throw new Error("Missing companyId or createdBy for minimal job creation.");
+      throw new Error("Missing company details for minimal job creation.");
+    }
+    const request = onCreateMinimalJob(initialJob.companyId, initialJob.createdBy)
+      .then((created) => {
+        const context = {
+          id: created.id,
+          jobNumber: created.jobNumber,
+          companyId: created.companyId,
+          companyCode: created.companyCode,
+        };
+        setLocalJobId(context.id);
+        setJobMeta({ jobNumber: context.jobNumber, companyCode: context.companyCode });
+        return context;
+      })
+      .catch((error) => {
+        jobContextRef.current = null;
+        throw error;
+      });
+    jobContextRef.current = request;
+    return request;
+  };
+
+  const ensureJobExists = async () => (await ensureJobContext()).id;
+
+  const [paSearching, setPaSearching] = useState(false);
+  const paSearchInFlightRef = useRef(false);
+
+  // OCR and manual search use the SAME validated, numbered request.
+  async function runPropertyAppraiserSearch(payload: PaSearchPayload) {
+    if (paSearchInFlightRef.current) return;
+
+    const address = normalizeAddress((payload.address ?? "").trim());
+    const city = (payload.city ?? "").trim();
+    const state = (payload.state ?? "").trim().toUpperCase();
+    const zip = (payload.zip ?? "").trim();
+    if (!address || !city || !state || !/^\d{5}(?:-\d{4})?$/.test(zip)) {
+      showToast("Enter a complete street address, city, state and valid ZIP before searching.");
+      return;
+    }
+    if (state !== "FL") {
+      showToast("Property appraiser searches currently support Florida addresses.");
+      return;
+    }
+    const county = payload.county || detectCounty({ address, city, state, zip });
+    if (!county) {
+      showToast("Could not determine the county. Check the address and ZIP code.");
+      return;
     }
 
-    const newJob = await onCreateMinimalJob(
-      initialJob.companyId,
-      initialJob.createdBy
-    );
-
-    setLocalJobId(newJob.id);
-    return newJob.id;
-  };
+    paSearchInFlightRef.current = true;
+    setPaSearching(true);
+    try {
+      const context = await ensureJobContext();
+      const url = process.env.NEXT_PUBLIC_SCRAPER_URL;
+      if (!url) throw new Error("Property appraiser service is not configured.");
+      const response = await fetch(`${url.replace(/\/$/, "")}/pa-search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          county,
+          address,
+          jobId: context.id,
+          jobNumber: context.jobNumber,
+          companyId: context.companyId,
+          companyCode: context.companyCode,
+        }),
+      });
+      const rawText = await response.text();
+      let data: { error?: string; county?: string; parsed?: ParsedPAData };
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error("Property appraiser service returned invalid JSON.");
+      }
+      if (!response.ok || data.error) {
+        throw new Error(data.error ?? `Search failed (${response.status}).`);
+      }
+      if (!data.parsed) throw new Error("No parsed property information was returned.");
+      const saved = await savePADataAction(context.id, {
+        county: (data.county ?? county) as "broward" | "palmbeach" | "saintlucie" | "miamidade" | "seminole",
+        jobId: context.id,
+        jobNumber: context.jobNumber,
+        companyCode: context.companyCode,
+        parsed: data.parsed,
+      });
+      setPaResult(saved.parsed);
+      setShowOcrModal(false);
+      setShowPaSearch(false);
+      setShowPaConfirm(true);
+      showToast("Property appraiser data loaded successfully.");
+    } catch (error) {
+      console.error("Property appraiser search failed:", error);
+      showToast(error instanceof Error ? error.message : "Property appraiser search failed.");
+    } finally {
+      paSearchInFlightRef.current = false;
+      setPaSearching(false);
+    }
+  }
 
   /* ---------------------------------------------------------
      UI STATE
@@ -339,7 +509,7 @@ const finalizePrice = (value: string) => {
       }));
       
       // Always update snippet preview immediately
-      setSnippetUrl(`${publicUrl}?t=${Date.now()}`);
+      if (publicUrl) setSnippetUrl(`${publicUrl}${publicUrl.includes("?") ? "&" : "?"}t=${Date.now()}`);
   
       // Store OCR text + parsed fields
       setOcrText(ocrText ?? null);
@@ -371,39 +541,37 @@ const finalizePrice = (value: string) => {
      TEMPLATE SELECTION
   --------------------------------------------------------- */
   const handleSelectTemplate = async (paths: string[]) => {
-    const cleanPaths = paths.map((p) =>
-      p.replace(/\\/g, "/")
-    );
-
-    await ensureJobExists();
-
-    if (onAddTemplate) {
-      await onAddTemplate(cleanPaths);
-    }    
-
-    setTemplates((prev) => {
-      const next = [...prev];
-      for (const p of cleanPaths) {
-        if (next.some((t) => t.templatePath === p)) continue;
-        const fileName = p.split("/").pop() || p;
-        next.push({
-          id: crypto.randomUUID(),
-          templateName: fileName,
-          templatePath: p,
-        });
-      }
-      return next;
-    });
-
-    setShowBrowser(false);
+    const cleanPaths = paths.map((path) => path.replace(/\\/g, "/"))
+      .filter((path) => !templates.some((template) => template.templatePath === path));
+    if (!cleanPaths.length) { setShowBrowser(false); return; }
+    try {
+      const id = await ensureJobExists();
+      if (!onAddTemplate) throw new Error("Document selection is unavailable.");
+      const createdDocuments = await onAddTemplate(id, cleanPaths);
+      setTemplates((previous) => {
+        const next = [...previous];
+        for (const document of createdDocuments) {
+          if (!next.some((item) => item.templatePath === document.templatePath)) {
+            next.push(document);
+          }
+        }
+        return next;
+      });
+      setShowBrowser(false);
+    } catch (error) {
+      console.error(error);
+      showToast("Unable to add documents to this job.");
+    }
   };
 
   const handleRemove = async (templateId: string) => {
-    const template = templates.find((t) => t.id === templateId);
-    if (onRemoveTemplate && template) {
-      await onRemoveTemplate(templateId);
+    try {
+      if (onRemoveTemplate) await onRemoveTemplate(templateId);
+      setTemplates((previous) => previous.filter((item) => item.id !== templateId));
+    } catch (error) {
+      console.error(error);
+      showToast("Unable to remove document.");
     }
-    setTemplates((prev) => prev.filter((t) => t.id !== templateId));
   };
 
   /* ---------------------------------------------------------
@@ -548,142 +716,23 @@ return (
           Cancel
         </button>
 
-        {/* Run PA Search Button */}
+        {/* OCR and manual searches share the same validated job-context request. */}
         <button
+          type="button"
           className="btn btn-primary"
-          onClick={async () => {
-            showToast(
-              <div className="text-[length:var(--base-font-size)] font-medium text-gray-700">
-                Running property appraiser search…
-              </div>,
-              { duration: 30000 }
-            );
-          
+          disabled={paSearching}
+          onClick={() => {
             if (!ocrParsed) return;
-
-            // Preserve snippet-only fields
-            setSnippetExtraFields({
-              phone: ocrParsed.phone ?? "",
-              email: ocrParsed.email ?? "",
+            setSnippetExtraFields({ phone: ocrParsed.phone ?? "", email: ocrParsed.email ?? "" });
+            void runPropertyAppraiserSearch({
+              address: form.customer_address_street || ocrParsed.address || "",
+              city: form.customer_address_city || ocrParsed.city || "",
+              state: form.customer_address_state || ocrParsed.state || "FL",
+              zip: form.customer_address_zip || ocrParsed.zip || "",
             });
-
-            // Ensure job exists
-            const id = localJobId ?? (await ensureJobExists());
-
-            // Build address
-            const finalAddress = normalizeAddress(
-              form?.customer_address_street ||
-                ocrParsed?.address ||
-                paSearchPayload?.address ||
-                ""
-            );
-
-            const finalCity =
-              form?.customer_address_city ||
-              ocrParsed?.city ||
-              paSearchPayload?.city ||
-              "";
-
-            const finalState =
-              form?.customer_address_state ||
-              ocrParsed?.state ||
-              paSearchPayload?.state ||
-              "FL";
-
-            const finalZip =
-              form?.customer_address_zip ||
-              ocrParsed?.zip ||
-              paSearchPayload?.zip ||
-              "";
-
-            const initialCounty = detectCounty({
-              address: ocrParsed.address ?? "",
-              city: ocrParsed.city ?? "",
-              state: ocrParsed.state ?? "",
-              zip: ocrParsed.zip ?? "",
-            });
-
-            const finalCounty =
-              initialCounty ||
-              paSearchPayload?.county ||
-              detectCounty({
-                address: finalAddress,
-                city: finalCity,
-                state: finalState,
-                zip: finalZip,
-              });
-
-            // CLOUD PA SEARCH
-            let res;
-            try {
-              res = await fetch(
-                `${process.env.NEXT_PUBLIC_SCRAPER_URL}/pa-search`,
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                  },
-                  body: JSON.stringify({
-                    county: finalCounty,
-                    address: finalAddress,
-                    jobId: id,
-                    jobNumber: jobMeta.jobNumber,
-                    companyCode: jobMeta.companyCode,
-                  }),
-                }
-              );
-            } catch (err) {
-              const message =
-                err instanceof Error ? err.message : "Unknown error occurred";
-            
-                showToast(
-                  <div className="text-[length:var(--base-font-size)] font-medium text-red-700">
-                    PA search failed: {message}
-                  </div>,
-                  { duration: 3000 }
-                );
-              return;
-            }
-
-            const rawText = await res.text();
-            let data;
-            try {
-              data = JSON.parse(rawText);
-            } catch {
-              showToast("PA search returned invalid JSON");
-              return;
-            }
-            
-            if (data.error) {
-              showToast("PA search failed: " + data.error);
-              return;
-            }
-            
-            const saved = await savePADataAction(id, {
-              county: data.county,
-              jobId: id,
-              jobNumber: jobMeta.jobNumber!,
-              companyCode: jobMeta.companyCode,
-              parsed: data.parsed,
-            });
-            
-            setPaResult(saved.parsed);
-
-            showToast(
-              <div className="text-[length:var(--base-font-size)] font-medium text-green-700">
-                Property appraiser data loaded!
-              </div>,
-              { duration: 3000 }
-            );
-
-            // Close ONLY OCR modal
-            setShowOcrModal(false);
-
-            // Open PA Confirm modal independently
-            setShowPaConfirm(true);
           }}
         >
-          Run PA Search
+          {paSearching ? "Searching..." : "Run PA Search"}
         </button>
 
         <button className="btn btn-primary" onClick={applyOcrToForm}>
@@ -697,174 +746,52 @@ return (
     {/* ---------------------------------------------------------
     PROPERTY APPRAISER SEARCH MODAL (OUTSIDE FORM)
 --------------------------------------------------------- */}
-{showPaSearch && (
-  <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-[var(--card-bg)] p-[var(--section-gap)] rounded shadow-xl w-[450px] space-y-[var(--block-gap)] border border-[var(--border-color)]">
-      <h2 className="text-lg font-semibold text-[var(--text-color)]">
-        Property Appraiser Search
-      </h2>
-
-      <p className="text-[length:var(--base-font-size)] text-[var(--text-color)] opacity-80">
-        Enter any information you have — or use the extracted snippet values.
-      </p>
-
-      <div className="space-y-[var(--block-gap)]">
-        <input
-          id="pa_name"
-          className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          value={paSearchPayload?.name ?? ""}
-          onChange={(e) =>
-            setPaSearchPayload((prev) => ({ ...prev, name: e.target.value }))
-          }
-          placeholder="Customer Name"
-        />
-
-        <input
-          id="pa_address"
-          className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          value={paSearchPayload?.address ?? ""}
-          onChange={(e) =>
-            setPaSearchPayload((prev) => ({ ...prev, address: e.target.value }))
-          }
-          placeholder="Address"
-        />
-
-        <input
-          id="pa_city"
-          className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          value={paSearchPayload?.city ?? ""}
-          onChange={(e) =>
-            setPaSearchPayload((prev) => ({ ...prev, city: e.target.value }))
-          }
-          placeholder="City"
-        />
-
-        <input
-          id="pa_state"
-          className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          value={paSearchPayload?.state ?? ""}
-          onChange={(e) =>
-            setPaSearchPayload((prev) => ({ ...prev, state: e.target.value }))
-          }
-          placeholder="State"
-        />
-
-        <input
-          id="pa_zip"
-          className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          value={paSearchPayload?.zip ?? ""}
-          onChange={(e) =>
-            setPaSearchPayload((prev) => ({ ...prev, zip: e.target.value }))
-          }
-          placeholder="ZIP"
-        />
-      </div>
-
-      <div className="flex justify-end gap-3 pt-[var(--section-gap)]">
-        <button
-          className="btn btn-primary"
-          onClick={() => setShowPaSearch(false)}
-        >
-          Cancel
-        </button>
-
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            showToast(
-              <div className="text-[length:var(--base-font-size)] font-medium text-gray-700">
-                Running property appraiser search…
-              </div>,
-              { duration: 30000 }
-            );
-            const { address, city, state, zip, county } = paSearchPayload ?? {};
-
-            if (!address?.trim()) {
-              showToast("Please enter an address before running PA search.");
-              return;
-            }
-            if (!city?.trim()) {
-              showToast("City is required.");
-              return;
-            }
-            if (!zip?.trim()) {
-              showToast("ZIP code is required.");
-              return;
-            }
-
-            // Ensure job exists
-            const id = localJobId ?? (await ensureJobExists());
-
-            const finalAddress = normalizeAddress(address);
-            const finalCounty =
-              county ||
-              detectCounty({
-                address: finalAddress,
-                city,
-                state: state ?? "FL",
-                zip,
-              });
-
-            // CLOUD PA SEARCH — ALWAYS
-            const res = await fetch(
-              `${process.env.NEXT_PUBLIC_SCRAPER_URL}/pa-search`,
-              {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  county: finalCounty,
-                  address: finalAddress,
-                  jobId: id,
-                  jobNumber: jobMeta.jobNumber,
-                  companyCode: jobMeta.companyCode,
-                }),
-              }
-            );
-
-            // NEW DEBUGGING BLOCK
-            const text = await res.text();
-            console.error("RAW PA RESPONSE:", text);
-            
-            let data;
-            try {
-              data = JSON.parse(text);
-            } catch (err) {
-              console.error("JSON PARSE ERROR:", err);
-              showToast("PA search failed: Invalid response from server.");
-              return;
-            }
-
-            if (data.error) {
-              showToast("PA search failed: " + data.error);
-              return;
-            }
-
-            // Save to server
-            const saved = await savePADataAction(id, {
-              county: data.county,
-              jobId: id,
-              jobNumber: jobMeta.jobNumber!,
-              companyCode: jobMeta.companyCode,
-              parsed: data.parsed,
-            });
-
-            setPaResult(saved.parsed);
-
-            // Close ONLY this modal
-            setShowPaSearch(false);
-
-            // Open PA Confirm modal
-            setShowPaConfirm(true);
-          }}
-        >
-          Search
-        </button>
+ {showPaSearch && (
+    <div className="pp-modal-backdrop" role="presentation">
+      <div className="pp-modal-card" role="dialog" aria-modal="true" aria-label="Property Appraiser Search">
+        <h2 className="text-xl font-bold">Property Appraiser Search</h2>
+        <p className="mt-1 mb-5 text-sm opacity-70">Enter a complete Florida property address to run the county search.</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {([
+            { key: "address", label: "Street Address", placeholder: "123 Main Street", wide: true },
+            { key: "city", label: "City", placeholder: "Orlando", wide: false },
+            { key: "state", label: "State", placeholder: "FL", wide: false },
+            { key: "zip", label: "ZIP Code", placeholder: "32801", wide: true },
+          ] as const).map((field) => (
+            <label key={field.key} className={`pp-field ${field.wide ? "sm:col-span-2" : ""}`}>
+              <span>{field.label} <b className="text-red-500">*</b></span>
+              <input
+                id={`pa_${field.key}`}
+                type="text"
+                required
+                value={paSearchPayload?.[field.key] ?? (field.key === "state" ? "FL" : "")}
+                placeholder={field.placeholder}
+                onChange={(event) => setPaSearchPayload((previous) => ({ ...previous, [field.key]: event.target.value }))}
+                className="pp-input"
+              />
+            </label>
+          ))}
+        </div>
+        <div className="pp-modal-actions">
+          <button type="button" className="pp-btn-outline" disabled={paSearching} onClick={() => setShowPaSearch(false)}>Cancel</button>
+          <button
+            type="button"
+            className="pp-btn-primary"
+            disabled={paSearching}
+            onClick={() => void runPropertyAppraiserSearch({
+              address: paSearchPayload?.address,
+              city: paSearchPayload?.city,
+              state: paSearchPayload?.state ?? "FL",
+              zip: paSearchPayload?.zip,
+              county: paSearchPayload?.county,
+            })}
+          >
+            <Search size={17} /> {paSearching ? "Searching..." : "Search Property Appraiser"}
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-)}
+  )}
 
     {/* ---------------------------------------------------------
         PROPERTY APPRAISER CONFIRMATION MODAL (OUTSIDE FORM)
@@ -953,557 +880,328 @@ return (
   </div>
 )}
 
-    {/* ---------------------------------------------------------
-      FORM BINDS SERVER ACTION DIRECTLY
-    --------------------------------------------------------- */}
-    <div className="md:flex items-start gap-[var(--section-gap)]">
-      <form className="pb-[calc(var(--section-gap)*3)] space-y-[var(--section-gap)] p-[var(--section-gap)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg shadow-sm">
-        {/* Hidden fields required for server action */}
-        <input
-          type="hidden"
-          name="template_paths"
-          value={JSON.stringify(templates.map((t) => t.templatePath))}
-        />
-        <input
-          type="hidden"
-          name="company_document_paths"
-          value={JSON.stringify(companyDocs)}
-          />
-        {localJobId && (
-          <input type="hidden" name="job_id" value={localJobId} />
-        )}
-        {initialJob?.companyId && (
-          <input
-            type="hidden"
-            name="company_id"
-            value={initialJob.companyId}
-          />
-        )}
-        <input
-          type="hidden"
-          name="description"
-          value={initialJob?.description ?? ""}
-        />
+    {/* ==========================================================
+        JOB FORM: KEEP ORIGINAL OCR AND PDF FORM FIELD NAMES
+       ========================================================== */}
+    <div className="pp-job-columns">
+      <form className="pp-job-main" data-no-global-autosave="true">
+        <input type="hidden" name="template_paths" value={JSON.stringify(templates.map((t) => t.templatePath))} />
+        <input type="hidden" name="company_document_paths" value={JSON.stringify(companyDocs)} />
+        <input type="hidden" name="job_types" value={JSON.stringify(selectedJobTypes)} />
+        {localJobId && <input type="hidden" name="job_id" value={localJobId} />}
+        {initialJob?.companyId && <input type="hidden" name="company_id" value={initialJob.companyId} />}
 
-        {/* ---------------------------------------------------------
-          SNIPPET UPLOAD
-        --------------------------------------------------------- */}
-        <div className="space-y-[var(--block-gap)] pb-[var(--section-gap)] border-b">
-          <h3 className="text-md-d font-semibold text-[var(--text-color)]">Customer Snippet</h3>
-
-          <div
-            tabIndex={0}
-            className="border-2 border-dashed border-[var(--border-color)] rounded-lg p-[var(--section-gap)] text-center transition-colors hover:bg-[var(--card-bg)] focus:outline-none focus:ring-2 focus:ring-blue-300 relative"
-            onFocus={() => setShowPasteHint(true)}
-            onBlur={() => setShowPasteHint(false)}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              const file = e.dataTransfer.files?.[0];
-              if (file) handleSnippetUpload(file);
-            }}
-            onPaste={(e) => {
-              if (document.activeElement !== e.currentTarget) return;
-              e.preventDefault();
-
-              if (e.clipboardData.files?.length > 0) {
-                const file = e.clipboardData.files[0];
-                if (file) handleSnippetUpload(file);
-                return;
-              }
-
-              const item = Array.from(e.clipboardData.items).find((i) =>
-                i.type.startsWith("image/")
-              );
-              if (item) {
-                const file = item.getAsFile();
-                if (file) handleSnippetUpload(file);
-              }
-            }}
-          >
-            <p
-              className="text-[length:var(--base-font-size)] text-[var(--text-color)] opacity-80 underline decoration-dotted cursor-pointer inline-block"
-              onClick={(e) => {
-                e.stopPropagation();
-                fileInputRef.current?.click();
+        {/* Job details */}
+        <section className="pp-job-card">
+          <h2 className="pp-job-heading"><BriefcaseBusiness /><span>Job Details</span></h2>
+          <div className="pp-job-four-col">
+            <label className="pp-field">
+              <span>Local Job #</span>
+              <input className="pp-input pp-input-readonly" value={jobMeta.jobNumber ?? "Assigned automatically"} readOnly aria-label="Local job number" />
+            </label>
+            <label className="pp-field">
+              <span>CRM / Prospect #</span>
+              <input className="pp-input" name="crm_number" defaultValue={initialJob?.crmNumber ?? ""} placeholder="e.g., CRM-10458" />
+            </label>
+            <label className="pp-field">
+              <span>Job Status</span>
+              <select className="pp-input" name="job_status" defaultValue={initialJob?.status ?? "new"}>
+                <option value="new">New Job</option>
+                <option value="open">Open (Legacy)</option>
+                <option value="prospect">Prospect</option>
+                <option value="active">Active</option>
+                <option value="in-progress">In Progress</option>
+                <option value="pending">Pending</option>
+                <option value="on-hold">On Hold</option>
+                <option value="completed">Completed</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
+            <div className="pp-field">
+              <span id="pp-job-type-label">Job Types</span>
+              <details className="pp-job-type-picker">
+                <summary className="pp-input pp-job-type-trigger" aria-labelledby="pp-job-type-label">
+                  <span className="pp-job-type-value">
+                    {selectedJobTypes.length === 1
+                      ? JOB_TRADES.find((trade) => trade.id === selectedJobTypes[0])?.label
+                      : `${selectedJobTypes.length} job types selected`}
+                  </span>
+                  <span aria-hidden="true">▾</span>
+                </summary>
+                <div className="pp-job-type-menu" role="group" aria-label="Choose job types">
+                  <p>Choose all work types included in this job.</p>
+                  {JOB_TRADES.map((trade) => (
+                    <label key={trade.id} className="pp-job-type-option">
+                      <input
+                        type="checkbox"
+                        checked={selectedJobTypes.includes(trade.id)}
+                        onChange={() => toggleJobType(trade.id)}
+                      />
+                      <span>{trade.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </div>
+          </div>
+          {/* Original quick-start workflows, relocated rather than removed. */}
+          <div className="pp-quick-tools">
+            <div className="pp-quick-upload" tabIndex={0}
+              onFocus={() => setShowPasteHint(true)} onBlur={() => setShowPasteHint(false)}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                const file = event.dataTransfer.files?.[0];
+                if (file) void handleSnippetUpload(file);
+              }}
+              onPaste={(event) => {
+                if (document.activeElement !== event.currentTarget) return;
+                const file = event.clipboardData.files?.[0] ??
+                  Array.from(event.clipboardData.items).find((item) => item.type.startsWith("image/"))?.getAsFile();
+                if (file) { event.preventDefault(); void handleSnippetUpload(file); }
               }}
             >
-              Drag & drop, paste, or click to upload a snippet (PNG/JPEG)
-            </p>
-
-            {showPasteHint && (
-              <div className="absolute left-1/2 -bottom-10 -translate-x-1/2 bg-[var(--card-bg)] text-[var(--text-color)] text-sm-d px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded shadow-md animate-fadeIn border border-[var(--border-color)]">
-                Press Ctrl+V to paste an image
-              </div>
-            )}
-          </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png, image/jpeg"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0] ?? null;
-              if (file) handleSnippetUpload(file);
-            }}
-          />
-
-          {snippetUrl && (
-            <div className="mt-[var(--block-gap)] space-y-[var(--block-gap)]">
-              <Image
-                src={snippetUrl}
-                alt="Snippet Preview"
-                width={300}
-                height={200}
-                className="rounded border border-[var(--border-color)] object-contain"
-                loader={({ src }) => src}
-                unoptimized
-              />
-
-              <button
-                type="button"
-                className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-                onClick={() => setSnippetUrl(null)}
-              >
-                Remove Snippet
+              <UploadCloud size={19} />
+              <button type="button" onClick={() => fileInputRef.current?.click()}>
+                {snippetUrl ? "Replace customer snippet" : "Upload or paste customer snippet"}
               </button>
+              <input
+                ref={fileInputRef} type="file" accept="image/png,image/jpeg" hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void handleSnippetUpload(file);
+                  event.currentTarget.value = "";
+                }}
+              />
+              {showPasteHint && <small>Ctrl+V to paste image</small>}
+            </div>
+            <button type="button" className="pp-btn-outline pp-pa-launch" onClick={() => {
+              setPaSearchPayload({
+                address: form.customer_address_street,
+                city: form.customer_address_city,
+                state: form.customer_address_state || "FL",
+                zip: form.customer_address_zip,
+              });
+              setShowPaSearch(true);
+            }}>
+              <Search size={17} /> Search Property Appraiser
+            </button>
+          </div>
+          {snippetUrl && (
+            <div className="pp-snippet-preview">
+              <Image src={snippetUrl} alt="Uploaded customer snippet" width={360} height={180}
+                className="rounded-lg border border-[var(--border-color)] object-contain"
+                loader={({ src }) => src} unoptimized />
+              <button type="button" className="pp-btn-outline" onClick={() => setSnippetUrl(null)}>Hide Preview</button>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* ---------------------------------------------------------
-          PROPERTY APPRAISER SEARCH (MANUAL)
-        --------------------------------------------------------- */}
-        <div className="space-y-[var(--block-gap)] pb-[var(--section-gap)] border-b">
-          <h3 className="text-md-d font-semibold text-[var(--text-color)]">Property Appraiser Search</h3>
-
-          <p className="text-[length:var(--base-font-size)] text-[var(--text-color)] opacity-80">
-            Search the county property appraiser using customer address.
-          </p>
-
-          <button
-            type="button"
-            className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-            onClick={() => {
-              showToast(
-                <div className="text-[length:var(--base-font-size)] font-medium text-gray-700">
-                  Opening property appraiser search…
-                </div>,
-                { duration: 2500 }
-              );
-            
-              setPaSearchPayload(null);
-              setShowPaSearch(true);
-            }}
-          >
-            Search Property Appraiser
-          </button>
-        </div>
-
-        {/* ---------------------------------------------------------
-          CUSTOMER INFORMATION
-        --------------------------------------------------------- */}
-        <div className="space-y-[var(--block-gap)] pt-2">
-          <h3 className="text-md-d font-semibold text-[var(--text-color)]">Customer Information</h3>
-          <div className="grid grid-cols-2 gap-[var(--block-gap)]">
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Customer Name</label>
-              <input
-                name="customer_name"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_name}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_name: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Customer Phone</label>
-              <input
-                name="customer_phone"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_phone}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_phone: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)] col-span-2">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Customer Email</label>
-              <input
-                name="customer_email"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_email}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_email: e.target.value,
-                  }))
-                }
-              />
-            </div>
+        {/* Customer information */}
+        <section className="pp-job-card">
+          <h2 className="pp-job-heading"><UserRound /><span>Customer Information</span></h2>
+          <div className="pp-form-grid-2">
+            <label className="pp-field">
+              <span>Customer Name <b>*</b></span>
+              <input className="pp-input" name="customer_name" required value={form.customer_name}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_name: event.target.value }))} />
+            </label>
+            <label className="pp-field">
+              <span>Phone Number</span>
+              <input className="pp-input" name="customer_phone" type="tel" placeholder="(954) 555-0184" value={form.customer_phone}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_phone: event.target.value }))} />
+            </label>
+            <label className="pp-field pp-span-2">
+              <span>Customer Email</span>
+              <input className="pp-input" name="customer_email" type="email" placeholder="customer@email.com" value={form.customer_email}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_email: event.target.value }))} />
+            </label>
           </div>
-        </div>
+        </section>
 
-        {/* ---------------------------------------------------------
-          PROPERTY LOCATION
-        --------------------------------------------------------- */}
-        <div className="space-y-[var(--block-gap)] border-t pt-[var(--section-gap)]">
-          <h3 className="text-md-d font-semibold text-[var(--text-color)]">Property Location</h3>
-          <div className="grid grid-cols-2 gap-[var(--block-gap)]">
-          <div className="flex flex-col gap-[var(--block-gap)]">
-            <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Street Address</label>
-              <input
-                name="customer_address_street"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_address_street}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_address_street: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">City</label>
-              <input
-                name="customer_address_city"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_address_city}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_address_city: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">State</label>
-              <input
-                name="customer_address_state"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_address_state}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_address_state: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">ZIP</label>
-              <input
-                name="customer_address_zip"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_address_zip}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_address_zip: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)]">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Tax/Folio Number</label>
-              <input
-                name="customer_tax_folio"
-                className="input w-full bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                value={form.customer_tax_folio}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    customer_tax_folio: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className="flex flex-col gap-[var(--block-gap)] col-span-2">
-              <label className="text-[length:var(--base-font-size)] font-medium text-[var(--text-color)] opacity-80">Legal Description</label>
-                <textarea
-                  name="legal_description"
-                  className="textarea bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-                  value={form.legal_description}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      legal_description: e.target.value,
-                    }))
-                  }
-                />
-            </div>
+        {/* Property location */}
+        <section className="pp-job-card">
+          <h2 className="pp-job-heading"><MapPin /><span>Property Location</span></h2>
+          <div className="pp-form-grid-2">
+            <label className="pp-field">
+              <span>Street Address <b>*</b></span>
+              <input className="pp-input" name="customer_address_street" required value={form.customer_address_street}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_address_street: event.target.value }))} />
+            </label>
+            <label className="pp-field">
+              <span>City</span>
+              <input className="pp-input" name="customer_address_city" value={form.customer_address_city}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_address_city: event.target.value }))} />
+            </label>
           </div>
-        </div>
+          <div className="pp-form-grid-3 pp-section-gap">
+            <label className="pp-field">
+              <span>State</span>
+              <select className="pp-input" name="customer_address_state" value={form.customer_address_state || "FL"}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_address_state: event.target.value }))}>
+                <option value="FL">FL</option>
+              </select>
+            </label>
+            <label className="pp-field">
+              <span>ZIP Code</span>
+              <input className="pp-input" name="customer_address_zip" inputMode="numeric" value={form.customer_address_zip}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_address_zip: event.target.value }))} />
+            </label>
+            <label className="pp-field">
+              <span>Tax/Folio Number</span>
+              <input className="pp-input" name="customer_tax_folio" value={form.customer_tax_folio}
+                onChange={(event) => setForm((previous) => ({ ...previous, customer_tax_folio: event.target.value }))} />
+            </label>
+          </div>
+          <label className="pp-field pp-section-gap">
+            <span>Legal Description</span>
+            <textarea className="pp-input pp-textarea" name="legal_description" rows={2} placeholder="Enter legal description (optional)"
+              value={form.legal_description} onChange={(event) => setForm((previous) => ({ ...previous, legal_description: event.target.value }))} />
+          </label>
+        </section>
 
-{/* ---------------------------------------------------------
-  JOB DESCRIPTION (Tabs + Inputs)
---------------------------------------------------------- */}
-
-{/* Tabs */}
-<div className="flex flex-wrap gap-[var(--block-gap)] border-b border-[var(--border-color)] pb-[var(--section-gap)]">
-  {[
-    { id: "windowdoor", label: "Window / Door" },
-    { id: "roofing", label: "Roofing" },
-    { id: "mechanical", label: "Mechanical" },
-    { id: "electric", label: "Electrical" },
-  ].map((tab) => (
-    <button
-      key={tab.id}
-      type="button"
-      onClick={() => setActiveTab(tab.id)}
-      className={`px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-md text-sm-d-d font-medium ${
-        activeTab === tab.id
-          ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
-          : "bg-[var(--btn-secondary-bg)] hover:bg-[var(--btn-secondary-hover)]"
-      }`}
-    >
-      {tab.label}
-    </button>
-  ))}
-</div>
-
-{/* Tab Content */}
-<div className="space-y-[var(--block-gap)]">
-
-  {/* WINDOW / DOOR */}
-  {activeTab === "windowdoor" && (
-    <>
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Job Value
-        </label>
-        <input
-          name="job_price_display"
-          defaultValue={
-            initialJob?.jobValue
-              ? `$ ${initialJob.jobValue.toLocaleString("en-US")}`
-              : ""
-          }
-          onChange={(e) => {
-            e.target.value = formatWithCommas(e.target.value);
-          }}
-          onBlur={(e) => {
-            e.target.value = finalizePrice(e.target.value);
-          }}
-          className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Description of Improvement
-        </label>
-        <textarea
-          name="desc_of_improvement"
-          defaultValue={initialJob?.description ?? ""}
-          className="textarea bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          rows={4}
-        />
-      </div>
-    </>
-  )}
-
-  {/* ROOFING */}
-  {activeTab === "roofing" && (
-    <>
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Roofing Job Value
-        </label>
-        <input
-          name="roofing_job_price"
-          defaultValue=""
-          onChange={(e) => {
-            e.target.value = formatWithCommas(e.target.value);
-          }}
-          onBlur={(e) => {
-            e.target.value = finalizePrice(e.target.value);
-          }}
-          className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Roofing Description of Improvement
-        </label>
-        <textarea
-          name="roofing_desc_of_improv"
-          defaultValue=""
-          className="textarea bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          rows={4}
-        />
-      </div>
-    </>
-  )}
-
-  {/* MECHANICAL */}
-  {activeTab === "mechanical" && (
-    <>
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Mechanical Job Value
-        </label>
-        <input
-          name="mech_job_price"
-          defaultValue=""
-          onChange={(e) => {
-            e.target.value = formatWithCommas(e.target.value);
-          }}
-          onBlur={(e) => {
-            e.target.value = finalizePrice(e.target.value);
-          }}
-          className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Mechanical Description of Improvement
-        </label>
-        <textarea
-          name="mech_desc_of_improv"
-          defaultValue=""
-          className="textarea bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          rows={4}
-        />
-      </div>
-    </>
-  )}
-
-  {/* ELECTRICAL */}
-  {activeTab === "electric" && (
-    <>
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Electrical Job Value
-        </label>
-        <input
-          name="elec_job_price"
-          defaultValue=""
-          onChange={(e) => {
-            e.target.value = formatWithCommas(e.target.value);
-          }}
-          onBlur={(e) => {
-            e.target.value = finalizePrice(e.target.value);
-          }}
-          className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-          Electrical Description of Improvement
-        </label>
-        <textarea
-          name="elec_desc_of_improv"
-          defaultValue=""
-          className="textarea bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-          rows={4}
-        />
-      </div>
-    </>
-  )}
-
-</div>
-
-
-        {/* ---------------------------------------------------------
-          SAVE BUTTON
-        --------------------------------------------------------- */}
-        <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end z-50">
-          <button
-            type="submit"
-            className="btn btn-primary"
-            formAction={onSave}
-            onClick={() => {
-              showToast(
-                <div className="text-[length:var(--base-font-size)] font-medium text-gray-700">
-                  Generating preview…
-                </div>,
-                { duration: 4000 }
+        {/* Project detail tabs: ALL fields stay mounted, so saving another tab never clears them. */}
+        <section className="pp-job-card">
+          <h2 className="pp-job-heading"><FileText /><span>Project Details</span></h2>
+          <p className="pp-job-trade-help">Each selected trade has its own job value and scope of work. Switch tabs without losing your entries.</p>
+          <div className="pp-job-trade-tabs" role="tablist" aria-label="Selected project types">
+            {JOB_TRADES.map((tab) => {
+              const selected = selectedJobTypes.includes(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  disabled={!selected}
+                  aria-selected={activeTab === tab.id}
+                  title={selected ? tab.label : `Select ${tab.label} in Job Types to enable`}
+                  className={activeTab === tab.id ? "pp-trade-tab is-active" : "pp-trade-tab"}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  {tab.label}
+                </button>
               );
-            }}
+            })}
+          </div>
+          {[
+            { id: "windowdoor", price: "job_price_display", description: "desc_of_improvement", value: initialJob?.jobValue, desc: initialJob?.description },
+            { id: "roofing", price: "roofing_job_price", description: "roofing_desc_of_improv", value: initialJob?.roofingJobValue, desc: initialJob?.roofingDescOfImprov },
+            { id: "mechanical", price: "mech_job_price", description: "mech_desc_of_improv", value: initialJob?.mechanicalJobValue, desc: initialJob?.mechanicalDescOfImprov },
+            { id: "electric", price: "elec_job_price", description: "elec_desc_of_improv", value: initialJob?.electricJobValue, desc: initialJob?.electricDescOfImprov },
+          ].map((trade) => (
+            // Keep all inputs mounted so fields for inactive tabs are still
+            // submitted with Save & Preview, and switching tabs loses nothing.
+            <div
+              key={trade.id}
+              className="pp-form-grid-2 pp-section-gap"
+              hidden={activeTab !== trade.id}
             >
-            {mode === "create" ? "Save & Preview" : "Update & Preview"}
+              <label className="pp-field">
+                <span>Job Value</span>
+                <input className="pp-input" name={trade.price} type="text" inputMode="decimal"
+                  defaultValue={trade.value != null ? `$ ${trade.value.toLocaleString("en-US")}` : ""}
+                  placeholder="$ 0.00"
+                  onChange={(event) => { event.currentTarget.value = formatWithCommas(event.currentTarget.value); }}
+                  onBlur={(event) => { event.currentTarget.value = finalizePrice(event.currentTarget.value); }} />
+              </label>
+              <label className="pp-field">
+                <span>Description of Improvement</span>
+                <textarea className="pp-input pp-textarea" name={trade.description} rows={2}
+                  defaultValue={trade.desc ?? ""} placeholder="Describe the scope of work, materials, or improvements..." />
+              </label>
+            </div>
+          ))}
+        </section>
+
+        {/* Preserve the working Save & Preview server action. Draft persistence is not wired yet. */}
+        <div className="pp-job-save-bar">
+          <button type="button" disabled className="pp-btn-outline" title="Draft-only saving will be available after the persistence flow is added">
+            <Save size={17} /> Save Draft (Soon)
+          </button>
+          <button type="submit" formAction={onSave} className="pp-btn-primary"
+            onClick={() => showToast("Saving job and generating previews...", { duration: 4000 })}>
+            {mode === "create" ? "Save & Preview" : "Update & Preview"} <ArrowRight size={17} />
           </button>
         </div>
       </form>
 
-        {/* ---------------------------------------------------------
-          TEMPLATE SIDE PANEL (Sticky Scroll Behavior)
-        --------------------------------------------------------- */}
-        <div className="md:sticky md:top-[150px] md:self-start bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg shadow-lg p-[var(--section-gap)] space-y-[var(--block-gap)] z-40 md:w-[32rem] min-h-[43rem] overflow-y-auto w-full">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[var(--text-color)]">Documents</h2>
-
-            <button
-              type="button"
-              className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-              onClick={() => setShowBrowser(true)}
-            >
-              Add Document
-            </button>
-        </div>
-
-          {templates.length === 0 && (
-            <p className="text-[length:var(--base-font-size)] text-[var(--text-color)] opacity-60">
-              No documents added yet. Use “Add Document” to select templates.
-            </p>
+      {/* Sidebar is sticky; each card grows with the number of selected documents. */}
+      <aside className="pp-job-sidebar">
+        <section className="pp-job-card pp-attachments-card">
+          <div className="pp-sidebar-heading">
+            <h2 className="pp-job-heading"><Paperclip /><span>Attachments</span></h2>
+            <button type="button" className="pp-btn-primary" onClick={() => setShowBrowser(true)}><Plus size={17} /> Add Document</button>
+          </div>
+          <div className="pp-document-counts">
+            <span>All Documents ({templates.length + companyDocs.length})</span>
+            <span>Templates ({templates.length})</span>
+            <span>Uploads ({companyDocs.length})</span>
+          </div>
+          {templates.length === 0 && companyDocs.length === 0 && (
+            <div className="pp-empty-documents">
+              <FolderOpen size={56} strokeWidth={1.35} />
+              <h3>No documents added yet</h3>
+              <p>Use Add Document to select templates or company files.</p>
+            </div>
           )}
-
-          {templates.length > 0 && (
-            <ul className="space-y-[var(--block-gap)]">
-              {templates.map((t) => (
-                <li
-                  key={t.id}
-                  className="flex items-center justify-between text-[length:var(--base-font-size)] bg-[var(--card-bg)] border border-[var(--border-color)] px-[var(--row-padding-x)] py-[var(--row-padding-y)] rounded"
-                >
-                  <span className="font-medium">{t.templateName}</span>
-
-                  <button
-                    type="button"
-                    className="text-red-400 text-sm-d font-semibold"
-                    onClick={() => handleRemove(t.id)}
-                  >
-                    ✕
-                  </button>
+          {(templates.length > 0 || companyDocs.length > 0) && (
+            <ul className="pp-document-list">
+              {templates.map((template) => (
+                <li key={template.id} className="pp-document-row">
+                  <FileText size={19} /><span title={template.templateName}>{template.templateName}</span>
+                  <button type="button" aria-label={`Remove ${template.templateName}`} onClick={() => void handleRemove(template.id)}>Remove</button>
+                </li>
+              ))}
+              {companyDocs.map((path) => (
+                <li key={path} className="pp-document-row">
+                  <FileText size={19} /><span title={path}>{path.split("/").pop()}</span>
+                  <button type="button" aria-label={`Remove ${path}`} onClick={() => setCompanyDocs((previous) => previous.filter((item) => item !== path))}>Remove</button>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </section>
+        <section className="pp-job-card">
+          <div className="pp-sidebar-heading">
+            <h2 className="pp-job-heading"><PenTool /><span>Building Sketch</span></h2>
+            <button type="button" className="pp-btn-outline" disabled title="Per-job drawing integration is coming soon">Open Drawing Tool</button>
+          </div>
+          <div className="pp-sketch-grid">
+            <svg viewBox="0 0 320 200" role="img" aria-label="Placeholder house outline" className="pp-sketch-outline">
+              <g fill="none" stroke="#1167f5" strokeWidth="2" strokeLinejoin="round">
+                <path d="M52 99 L160 32 L268 99"/><path d="M73 100 V176 H247 V100"/><path d="M105 176 V109 H217 V176"/>
+                <path d="M146 176 V131 H185 V176"/><path d="M105 88 L160 57 L215 88"/><path d="M247 79 V49 H264 V89"/>
+              </g>
+            </svg>
+          </div>
+          <div className="pp-sketch-description">
+            <h3>No sketch created yet</h3>
+            <p>Create or upload a building sketch for this job.</p>
+          </div>
+          <div className="pp-sketch-actions">
+            <button type="button" className="pp-btn-outline" disabled title="Sketch upload is coming soon"><UploadCloud size={17} /> Upload Sketch</button>
+            <button type="button" className="pp-btn-outline" disabled title="Per-job sketch creation is coming soon"><Plus size={17} /> Create New Sketch</button>
+          </div>
+        </section>
+      </aside>
+    </div>
 
-      {showBrowser && (
+    {/* Preserve the existing folder selection workflow and bucket classification. */}
+    {showBrowser && (
       <FolderBrowserPanel
         mode="job"
         initialPath={`companies/${companyCode}/documents`}
         companyCode={companyCode}
         onClose={() => setShowBrowser(false)}
         onSelectFile={(paths) => {
-          // Templates come from the templates bucket → they NEVER include "companies/"
-          if (paths.some((p) => !p.startsWith(companyCode))) {
-            handleSelectTemplate(paths);
-          } else {
-            handleSelectCompanyDocs(paths);
-          }
+          const templatePaths = paths.filter((path) => !path.startsWith(`${companyCode}/`));
+          const companyPaths = paths.filter((path) => path.startsWith(`${companyCode}/`));
+          if (templatePaths.length) void handleSelectTemplate(templatePaths);
+          if (companyPaths.length) void handleSelectCompanyDocs(companyPaths);
         }}
       />
-      )}
-    </div>
-    </>
-  );
+    )}
+  </>
+);
 }
+

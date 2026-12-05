@@ -26,12 +26,12 @@ model Company {
   addressStreet String?
   addressZip    String?
 
-  // Window/Door Qualifier 
+  // Window/Door Qualifier
   descOfImprov  String?
   qualifierName String?
   licenseNumber String?
 
-  // Roofing Qualifier 
+  // Roofing Qualifier
   roofingLicenseNumber      String?
   roofingQualifierName      String?
   roofingDescOfImprov       String?
@@ -100,11 +100,32 @@ model UserPreferences {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // UI preferences
+  // Existing UI preferences
   theme       String? // "light" | "dark"
   font        String? // "inter" | "roboto"
   density     String? // "comfortable" | "compact"
   sidebarOpen Boolean? // true | false
+
+  // NEW: Customizable dashboard columns
+  //
+  // Stores which columns a user wants visible
+  // and their preferred display order.
+  //
+  // Null means use the application's defaults.
+  //
+  // Example JSON:
+  // [
+  //   "jobNumber",
+  //   "crmNumber",
+  //   "status",
+  //   "customerName",
+  //   "customerPhone",
+  //   "customerAddress",
+  //   "createdAt"
+  // ]
+  //
+  // Optional, with no database default.
+  jobTableColumns Json?
 
   // Future expansion
   settings Json?
@@ -120,7 +141,7 @@ model TutorialProgress {
 
   // Tutorial state
   enabled           Boolean  @default(true)
-  currentSection    String? // "welcome", "company-setup", "user-management", "formatting", "job-flow"
+  currentSection    String?
   currentStep       Int?     @default(0)
   completedSections String[] @default([])
 
@@ -131,45 +152,141 @@ model TutorialProgress {
 }
 
 model Job {
-  id                     String        @id @default(cuid())
-  companyId              String
-  title                  String?
-  customerName           String?
-  customerPhone          String?
-  customerAddress        String?
-  customerCity           String?
-  customerState          String?
-  customerZip            String?
-  legalDescription       String?
-  lotNumber              String?
-  blockNumber            String?
-  subdivision            String?
-  buildingNumber         String?
-  unitNumber             String?
-  taxFolioNumber         String?
-  jobValue               Float?
-  description            String?
-  roofingJobValue        Float?
-  mechanicalJobValue     Float?
-  electricJobValue     Float?
+  id        String  @id @default(cuid())
+  companyId String
+  title     String?
+
+  // ========================================================
+  // CUSTOMER INFORMATION
+  // ========================================================
+
+  customerName  String?
+  customerPhone String?
+  customerEmail String?
+
+  // ========================================================
+  // PROPERTY INFORMATION
+  // ========================================================
+
+  customerAddress String?
+  customerCity    String?
+  customerState   String?
+  customerZip     String?
+
+  legalDescription String?
+  lotNumber        String?
+  blockNumber      String?
+  subdivision      String?
+  buildingNumber   String?
+  unitNumber       String?
+  taxFolioNumber   String?
+
+  // ========================================================
+  // JOB DETAILS
+  // ========================================================
+
+  jobValue    Float?
+  description String?
+  jobTypes   String[] @default([])
+
+  roofingJobValue    Float?
+  mechanicalJobValue Float?
+  electricJobValue   Float?
+
   roofingDescOfImprov    String?
   mechanicalDescOfImprov String?
   electricDescOfImprov   String?
-  createdBy              String
-  createdAt              DateTime      @default(now())
-  status                 String?       @default("open")
-  customerEmail          String?
-  snippetPath            String?
-  snippetSignedUrl       String?       @db.Text
-  updatedAt              DateTime?     @updatedAt
-  jobNumber              Int
-  company                Company       @relation(fields: [companyId], references: [id])
-  documents              JobDocument[]
-  jobFiles               JobFile[]
-  paHtmlPath             String?
-  paScreenshotPath       String?
-  paSketchPath           String?
-  paParcelPhotoPath      String?
+
+  // ========================================================
+  // JOB IDENTIFICATION
+  // ========================================================
+
+  // Existing PermitPapers local job number.
+  //
+  // Already used by:
+  // - Job creation
+  // - PDF generation
+  // - Supabase document storage
+  // - Dashboard navigation
+  //
+  // Preserve this existing required field.
+  jobNumber Int
+
+  // NEW: External CRM / prospect number.
+  //
+  // Can reference LeadPerfection, Leap,
+  // or another CRM system.
+  //
+  // Optional.
+  // Not unique.
+  // Can contain letters, numbers, and symbols.
+  // Multiple jobs may share the same CRM number.
+  crmNumber String?
+
+  // ========================================================
+  // JOB STATUS
+  // ========================================================
+
+  // Existing field with UPDATED default.
+  //
+  // New jobs default to "new".
+  //
+  // Suggested future values:
+  // "new"
+  // "in_progress"
+  // "on_hold"
+  // "completed"
+  // "cancelled"
+  //
+  // Existing "open", "closed", and NULL
+  // values remain valid.
+  //
+  // Still nullable for compatibility.
+  status String? @default("new")
+
+  // ========================================================
+  // RECORD INFORMATION
+  // ========================================================
+
+  createdBy String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime? @updatedAt
+
+  // ========================================================
+  // CUSTOMER SNIPPETS
+  // ========================================================
+
+  snippetPath      String?
+  snippetSignedUrl String? @db.Text
+
+  // ========================================================
+  // PROPERTY APPRAISER ASSETS
+  // ========================================================
+
+  paHtmlPath        String?
+  paScreenshotPath  String?
+  paSketchPath      String?
+  paParcelPhotoPath String?
+
+  // ========================================================
+  // RELATIONSHIPS
+  // ========================================================
+
+  company   Company       @relation(fields: [companyId], references: [id])
+  documents JobDocument[]
+  jobFiles  JobFile[]
+
+  // ========================================================
+  // INDEXES
+  // ========================================================
+
+  // Non-unique local job number lookup.
+  @@index([companyId, jobNumber])
+  // Non-unique CRM reference lookup.
+  @@index([companyId, crmNumber])
+  // Company-specific status and date queries.
+  @@index([companyId, status, createdAt])
 }
 
 model FormTemplate {
@@ -186,33 +303,36 @@ model FormTemplate {
   mapping      Json?
   municipality String?
 
-  companyCode  String?
+  companyCode String?
+
   mappings     FormFieldMapping[] @relation("TemplateMappings")
   jobDocuments JobDocument[]
 }
 
 model FormFieldMapping {
-  id           String       @id @default(cuid())
+  id           String   @id @default(cuid())
   templateId   String
   pdfFieldName String
-  createdAt    DateTime     @default(now())
+  createdAt    DateTime @default(now())
   mappedTo     String
-  updatedAt    DateTime     @updatedAt
-  template     FormTemplate @relation("TemplateMappings", fields: [templateId], references: [id])
+  updatedAt    DateTime @updatedAt
+
+  template FormTemplate @relation("TemplateMappings", fields: [templateId], references: [id])
 }
 
 model JobDocument {
-  id                 String        @id @default(cuid())
+  id                 String   @id @default(cuid())
   jobId              String
   templateId         String?
   templatePath       String?
   templateName       String
-  createdAt          DateTime      @default(now())
+  createdAt          DateTime @default(now())
   templateOutputPath String?
   templateSourcePath String?
-  templateSignedUrl  String?       @db.Text
-  job                Job           @relation(fields: [jobId], references: [id])
-  template           FormTemplate? @relation(fields: [templateId], references: [id])
+  templateSignedUrl  String?  @db.Text
+
+  job      Job           @relation(fields: [jobId], references: [id])
+  template FormTemplate? @relation(fields: [templateId], references: [id])
 }
 
 model JobFile {
@@ -220,5 +340,6 @@ model JobFile {
   jobId     String
   fileName  String
   createdAt DateTime @default(now())
-  job       Job      @relation(fields: [jobId], references: [id])
+
+  job Job @relation(fields: [jobId], references: [id])
 }

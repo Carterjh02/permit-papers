@@ -1,15 +1,20 @@
 "use server";
 
 import Link from "next/link";
+import { CloudUpload } from "lucide-react";
 import TreeWrapper from "./TreeWrapper";
-import { FolderNode, SupabaseFile } from "@/app/components/FolderTree";
+import type { FolderNode, SupabaseFile } from "@/app/components/FolderTree";
 import { supabaseServer } from "@/lib/supabaseServer";
+import "./master-templates.css";
 
-/* ---------------- SUPABASE LISTING (BUCKET-AWARE) ---------------- */
+/* -----------------------------------------------------------
+   Existing bucket-aware Supabase listing is preserved.
+   The shared FolderTree component used elsewhere is unchanged.
+   ----------------------------------------------------------- */
 
 async function listFolder(bucket: "templates" | "companies", path: string) {
   const clean = path.replace(/\/$/, "");
-  const prefix = clean === "" ? "" : clean + "/";
+  const prefix = clean === "" ? "" : `${clean}/`;
 
   const { data, error } = await supabaseServer.storage
     .from(bucket)
@@ -17,7 +22,10 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
 
   if (error) {
     console.error(`Supabase list error (${bucket}):`, error);
-    return { folders: [] as { name: string }[], files: [] as SupabaseFile[] };
+    return {
+      folders: [] as { name: string }[],
+      files: [] as SupabaseFile[],
+    };
   }
 
   const folders: { name: string }[] = [];
@@ -26,7 +34,7 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
   for (const item of data || []) {
     if (item.name.startsWith(".")) continue;
 
-    // Hide jobs/logos for companies bucket
+    // Preserve the existing company-bucket exclusions.
     if (bucket === "companies" && item.metadata === null) {
       if (item.name === "jobs" || item.name === "logos") continue;
     }
@@ -44,61 +52,63 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
   return { folders, files };
 }
 
-/* ---------------- BUILD TREE (BUCKET-AWARE) ---------------- */
-
-async function buildTree(bucket: "templates" | "companies", path: string): Promise<FolderNode> {
+async function buildTree(
+  bucket: "templates" | "companies",
+  path: string
+): Promise<FolderNode> {
   const clean = path.replace(/\/+$/, "");
   const { folders, files } = await listFolder(bucket, clean);
 
   const children = await Promise.all(
-    folders.map((f) =>
-      buildTree(bucket, clean === "" ? f.name : `${clean}/${f.name}`)
+    folders.map((folder) =>
+      buildTree(
+        bucket,
+        clean === "" ? folder.name : `${clean}/${folder.name}`
+      )
     )
   );
 
   return {
-    name: clean === "" ? (bucket === "templates" ? "Templates" : "Companies") : clean.split("/").pop()!,
+    name:
+      clean === ""
+        ? bucket === "templates"
+          ? "Templates"
+          : "Companies"
+        : clean.split("/").pop()!,
     fullPath: clean,
     folders: children,
     files,
   };
 }
 
-/* ---------------- PAGE ---------------- */
-
 export default async function MasterTemplatesPage() {
-  // Templates bucket root
-  const templatesRoot = await buildTree("templates", "");
-
-  // Companies bucket root (all companies)
-  const companiesRoot = await buildTree("companies", "");
+  // Keep the two real storage buckets and their existing tree structure.
+  const [templatesRoot, companiesRoot] = await Promise.all([
+    buildTree("templates", ""),
+    buildTree("companies", ""),
+  ]);
 
   return (
-    <div className="page-container space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold">Master Templates</h1>
+    <div className="mt-page">
+      <section className="master-hero mt-hero">
+        <div className="master-hero-content mt-hero-layout">
+          <div>
+            <p className="master-eyebrow">Templates</p>
+            <h1>Master Templates</h1>
+            <p>Manage platform templates and company documents.</p>
+            <span className="master-hero-underline" aria-hidden="true" />
+          </div>
 
-        <Link href="/master/templates/new" className="btn btn-primary">
-          Upload New Template
-        </Link>
-      </div>
+          <Link href="/master/templates/new" className="mt-primary-button">
+            <CloudUpload size={21} aria-hidden="true" />
+            Upload New Template
+          </Link>
+        </div>
+      </section>
 
-      {/* TEMPLATES TREE */}
-      <div>
-        <h2 className="text-xl font-semibold mb-2">Templates</h2>
-        <TreeWrapper
-          root={templatesRoot}
-          expandedPaths={new Set([""])}
-        />
-      </div>
-
-      {/* COMPANIES TREE */}
-      <div>
-        <h2 className="text-xl font-semibold mb-2">Companies</h2>
-        <TreeWrapper
-          root={companiesRoot}
-          expandedPaths={new Set([""])}
-        />
+      <div className="mt-content">
+        <TreeWrapper root={templatesRoot} expandedPaths={new Set([""])} />
+        <TreeWrapper root={companiesRoot} expandedPaths={new Set([""])} />
       </div>
     </div>
   );

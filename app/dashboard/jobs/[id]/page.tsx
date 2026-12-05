@@ -1,9 +1,9 @@
-"use server";
-
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { redirect, notFound } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import JobFormClient from "../JobFormClient";
 import DeleteJobButton from "./DeleteJobButton";
 import {
@@ -17,44 +17,32 @@ import {
 import type { JobDocument } from "@prisma/client";
 import { supabaseServer } from "@/lib/supabaseServer";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
+interface PageProps { params: Promise<{ id: string }> }
 
-/* ---------------------------------------------------------
-   PAGE COMPONENT
---------------------------------------------------------- */
 export default async function JobEditPage({ params }: PageProps) {
   const { id } = await params;
-
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
 
   const user = session.user;
-
   const job = await prisma.job.findUnique({
     where: { id },
     include: { company: true, documents: true },
   });
-
   if (!job) notFound();
 
-  const allowed =
-    user.role === "master" ||
+  const allowed = user.role === "master" ||
     user.companyId === job.companyId ||
     user.activeCompanyId === job.companyId;
-
   if (!allowed) redirect("/dashboard");
 
-  let freshSnippetUrl = null;
-
-if (job.snippetPath) {
-  const { data: signedUrlData } = await supabaseServer.storage
-    .from("companies") 
-    .createSignedUrl(job.snippetPath, 60 * 60); // 1 hour
-
-  freshSnippetUrl = signedUrlData?.signedUrl ?? null;
-}
+  let freshSnippetUrl: string | null = null;
+  if (job.snippetPath) {
+    const { data } = await supabaseServer.storage
+      .from("companies")
+      .createSignedUrl(job.snippetPath, 60 * 60);
+    freshSnippetUrl = data?.signedUrl ?? null;
+  }
 
   const initialJob = {
     customerName: job.customerName,
@@ -65,34 +53,44 @@ if (job.snippetPath) {
     customerState: job.customerState,
     customerZip: job.customerZip,
     legalDescription: job.legalDescription,
-    subdivision: job.subdivision,
     taxFolioNumber: job.taxFolioNumber,
     jobValue: job.jobValue,
+    roofingJobValue: job.roofingJobValue,
+    mechanicalJobValue: job.mechanicalJobValue,
+    electricJobValue: job.electricJobValue,
+    roofingDescOfImprov: job.roofingDescOfImprov,
+    mechanicalDescOfImprov: job.mechanicalDescOfImprov,
+    electricDescOfImprov: job.electricDescOfImprov,
     description: job.description ?? "",
     snippetPath: job.snippetPath ?? null,
     snippetSignedUrl: freshSnippetUrl,
     companyId: job.companyId,
     createdBy: user.username,
+    jobNumber: job.jobNumber,
+    crmNumber: job.crmNumber,
+    status: job.status,
+    jobTypes: job.jobTypes,
   };
 
-  const initialTemplates = job.documents.map((d: JobDocument) => ({
-    id: d.id,
-    templateName: d.templateName ?? "",
-    templatePath: d.templatePath ?? "",
-  }));
+  const initialTemplates = job.documents
+    .map((document: JobDocument) => ({
+      id: document.id,
+      templateName: document.templateName,
+      templatePath: document.templatePath ?? document.templateSourcePath ?? "",
+    }))
+    .filter((document) => Boolean(document.templatePath));
 
   return (
-    <div className="page-container space-y-[var(--section-gap)]">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl-d font-bold">
-          Edit Job — {job.jobNumber}
-        </h1>
-
-        <div className="flex gap-[var(--block-gap)]">
-          <a href="/dashboard" className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]">
-            Back to Dashboard
-          </a>
-
+    <div className="pp-job-page">
+      <div className="pp-job-hero">
+        <div className="pp-job-hero-copy">
+          <p className="pp-job-eyebrow">EDIT JOB</p>
+          <h1>Edit Job #{job.jobNumber}</h1>
+          <p>Update customer information, property details, and documents.</p>
+          <span className="pp-hero-underline" />
+        </div>
+        <div className="pp-hero-buttons">
+          <Link href="/dashboard" className="pp-btn-outline pp-hero-back"><ArrowLeft size={18} /> Back to Jobs</Link>
           <DeleteJobButton
             jobNumber={job.jobNumber}
             action={async () => {
@@ -114,11 +112,11 @@ if (job.snippetPath) {
           formData.set("route_job_id", id);
           await updateJobAction(formData);
         }}
-        onAddTemplate={async (paths) => {
+        onAddTemplate={async (jobId, paths) => {
           "use server";
-          for (const p of paths) {
-            await addTemplateAction(id, p);
-          }
+          const added = [];
+          for (const path of paths) added.push(await addTemplateAction(jobId, path));
+          return added;
         }}
         onRemoveTemplate={async (jobDocumentId) => {
           "use server";
@@ -126,7 +124,7 @@ if (job.snippetPath) {
         }}
         onCreateMinimalJob={async (companyId, createdBy) => {
           "use server";
-          return await createMinimalJob(companyId, createdBy);
+          return createMinimalJob(companyId, createdBy);
         }}
         onUploadSnippet={async (jobId, file) => {
           "use server";

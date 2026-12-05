@@ -1,41 +1,107 @@
 "use client";
 
 import { useState } from "react";
+import { CloudUpload, FileCheck2 } from "lucide-react";
 import FolderBrowserPanel from "@/app/components/FolderBrowserPanel";
 
-export default function CompanyDocumentsPanel({ companyCode }: { companyCode: string }) {
+export default function CompanyDocumentsPanel({
+  companyCode,
+}: {
+  companyCode: string;
+}) {
   const [showBrowser, setShowBrowser] = useState(false);
 
+  const [recentUploads, setRecentUploads] = useState<string[]>([]);
+
+  // ============================================================
+  // HANDLE UPLOADED DOCUMENTS
+  // ============================================================
+
+  function handleUploadComplete(path: string | string[]) {
+    // FolderBrowserPanel may return one path or multiple paths.
+    // Normalize the response to an array.
+
+    const uploadedPaths = Array.isArray(path)
+      ? path
+      : [path];
+
+    // Preserve previously uploaded files and prevent duplicates.
+
+    setRecentUploads((previous) => {
+      return [...new Set([...previous, ...uploadedPaths])];
+    });
+  }
+
+  // ============================================================
+  // RENDER
+  // ============================================================
+
   return (
-    <div className="space-y-4">
+    <div className="mc-documents-widget">
+
+      {/* ======================================================
+          OPEN DOCUMENT MANAGER
+         ====================================================== */}
+
       <button
         type="button"
-        className="btn btn-primary"
+        className="mc-documents-open"
         onClick={() => setShowBrowser(true)}
       >
-        Upload Company Document
+        <CloudUpload
+          size={35}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+
+        <strong>
+          Open company document manager
+        </strong>
+
+        <span>
+          Browse, select, or upload company files
+        </span>
       </button>
+
+      {/* ======================================================
+          RECENTLY UPLOADED DOCUMENTS
+         ====================================================== */}
+
+      {recentUploads.length > 0 && (
+        <div
+          className="mc-recent-uploads"
+          aria-live="polite"
+        >
+          <strong>
+            Uploaded during this session ({recentUploads.length})
+          </strong>
+
+          {recentUploads.map((path) => (
+            <p key={path}>
+              <FileCheck2 size={16} />
+
+              {path.split("/").pop()}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* ======================================================
+          FOLDER BROWSER
+         ====================================================== */}
 
       {showBrowser && (
         <FolderBrowserPanel
           mode="master"
           companyCode={companyCode}
-
-          // Force the correct starting folder
           initialPath={`${companyCode}/documents`}
-
-          // NEW — force FolderBrowserPanel to show the companies tree
           defaultTree="companies"
-
           onClose={() => setShowBrowser(false)}
-
-          onUploadComplete={(path) => {
-            console.log("Uploaded company doc:", path);
-          }}
-
+          onUploadComplete={handleUploadComplete}
           onSelectFile={() => {}}
         />
       )}
+
     </div>
   );
 }

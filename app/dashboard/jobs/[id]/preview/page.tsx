@@ -1,126 +1,74 @@
-"use server";
-
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { redirect, notFound } from "next/navigation";
+import { supabaseServer } from "@/lib/supabaseServer";
 import Link from "next/link";
+import { ArrowLeft, Plus, UserRound, MapPin, CalendarDays, FileText } from "lucide-react";
+import PreviewDocumentsClient from "./PreviewDocumentsClient";
+import "../../JobPages.css";
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
+interface PageProps { params: Promise<{ id: string }> }
 
 export default async function JobPreviewPage({ params }: PageProps) {
   const { id } = await params;
-
   const session = await getServerSession(authOptions);
   if (!session) redirect("/login");
 
   const job = await prisma.job.findUnique({
     where: { id },
-    include: {
-      company: true,
-      documents: {
-        select: {
-          id: true,
-          createdAt: true,
-          jobId: true,
-          templateId: true,
-          templateName: true,
-          templatePath: true,
-          templateSourcePath: true,
-          templateOutputPath: true,
-          templateSignedUrl: true,  
-        },
-      },
-    }
+    include: { company: true, documents: true },
   });
-
   if (!job) notFound();
+  const user = session.user;
+  const allowed = user.role === "master" ||
+    user.companyId === job.companyId ||
+    user.activeCompanyId === job.companyId;
+  if (!allowed) redirect("/dashboard");
 
-  const updatedAt = job.updatedAt ?? job.createdAt;
-  const cacheKey = `v=${updatedAt.getTime()}`;
-
-  // Generated previews (signed URLs)
-  const allPreviews = job.documents
-  .filter((doc) => doc.templateSignedUrl)
-  .map((doc) => {
-    const fileName = doc.templateName.endsWith(".pdf")
-      ? doc.templateName
-      : `${doc.templateName}.pdf`;
-
-    const url = `${doc.templateSignedUrl}&${cacheKey}`;
-
-    return {
-      id: doc.id,
-      name: fileName,
-      url,
-    };
-  });
-
-  async function backToJob() {
-    "use server";
-    redirect(`/dashboard/jobs/${id}`);
-  }
+  // Generate fresh signed URLs for every page load rather than relying on
+  // potentially expired URLs persisted during PDF generation.
+  const previews = await Promise.all(
+    job.documents
+      .filter((document) => Boolean(document.templateOutputPath))
+      .map(async (document) => {
+        const { data, error } = await supabaseServer.storage
+          .from("companies")
+          .createSignedUrl(document.templateOutputPath!, 60 * 60);
+        if (error || !data?.signedUrl) {
+          console.error("Preview URL failed:", document.id, error);
+          return null;
+        }
+        const name = document.templateName.toLowerCase().endsWith(".pdf")
+          ? document.templateName : `${document.templateName}.pdf`;
+        return { id: document.id, name, url: data.signedUrl };
+      })
+  );
+  const documents = previews.filter((document): document is NonNullable<typeof document> => document !== null);
+  const location = [job.customerAddress, job.customerCity, job.customerState, job.customerZip]
+    .filter(Boolean).join(", ");
 
   return (
-    <div className="page-container space-y-[var(--section-gap)]">
-      <h1 className="text-2xl font-bold text-[var(--text-color)]">
-        Preview Documents — Job {job.jobNumber}
-      </h1>  
-      <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end gap-[var(--block-gap)] z-50">
-        <form action={backToJob}>
-          <button className="btn btn-secondary" type="submit">
-            Back to Job
-          </button>
-        </form>
-  
-        <Link href="/dashboard/jobs/new" className="btn btn-primary">
-          Create New Job
-        </Link>
-      </div>
-  
-      <h2 className="text-xl-d font-semibold mt-[var(--section-gap)] text-[var(--text-color)]">
-        Documents
-      </h2>
-  
-      {allPreviews.length === 0 && (
-        <p className="text-[length:var(--base-font-size)] text-[var(--text-color)] opacity-80">
-          No documents found.
-        </p>
-      )}
-  
-      {allPreviews.length > 0 && (
-        <div className="space-y-[calc(var(--section-gap)*1.5)]">
-          {allPreviews.map((p) => (
-            <div
-              key={p.id}
-              className="dashboard-card space-y-[var(--block-gap)]"
-            >
-              <div className="flex justify-between items-center">
-              <h3 className="text-lg-d font-semibold text-[var(--text-color)]">
-                {p.name}
-              </h3>
-                <a
-                  href={p.url}
-                  target="_blank"
-                  className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-                >
-                  Open / Download
-                </a>
-              </div>
-
-              <div className="mt-[var(--block-gap)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-md p-[var(--block-gap)]">
-                <iframe
-                  src={p.url}
-                  className="w-full h-[calc(var(--row-height)*20)] rounded-md"
-                />
-              </div>
-            </div>
-          ))}
+    <div className="pp-job-page">
+      <div className="pp-job-hero">
+        <div className="pp-job-hero-copy">
+          <p className="pp-job-eyebrow">JOB DOCUMENTS</p>
+          <h1>Preview Documents - Job {job.jobNumber}</h1>
+          <p>Review, open, and download generated documents for this job.</p>
+          <span className="pp-hero-underline" />
         </div>
-      )}
+        <div className="pp-hero-buttons">
+          <Link href={`/dashboard/jobs/${id}`} className="pp-btn-outline"><ArrowLeft size={18} /> Back to Job</Link>
+          <Link href="/dashboard/jobs/new" className="pp-btn-primary"><Plus size={18} /> Create New Job</Link>
+        </div>
+      </div>
+      <section className="pp-preview-summary" aria-label="Job summary">
+        <div><UserRound/><span><small>Customer</small><strong>{job.customerName || "Not entered"}</strong></span></div>
+        <div><MapPin/><span><small>Address</small><strong>{location || "Not entered"}</strong></span></div>
+        <div><CalendarDays/><span><small>Created</small><strong>{new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(job.createdAt)}</strong></span></div>
+        <div><FileText/><span><small>Documents</small><strong>{documents.length}</strong></span></div>
+      </section>
+      <PreviewDocumentsClient documents={documents} />
     </div>
   );
-  
 }

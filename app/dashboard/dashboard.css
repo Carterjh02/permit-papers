@@ -503,3 +503,3876 @@ label {
       transform: scale(1);
   }
 }
+
+/* =========================================================
+   2026 DASHBOARD REDESIGN
+   SHARED TOP NAVIGATION + JOBS PAGE
+   ========================================================= */
+
+/* =========================================================
+   TOP NAVIGATION
+   ========================================================= */
+
+.pp-topbar {
+  background: var(--nav-bg);
+}
+
+.pp-topbar-inner {
+  min-height: 4.5rem;
+  width: 100%;
+
+  display: grid;
+  grid-template-columns:
+    minmax(10rem, 1fr)
+    auto
+    minmax(10rem, 1fr);
+
+  align-items: center;
+
+  gap: clamp(.75rem, 2vw, 2rem);
+
+  padding:
+    .5rem
+    clamp(1rem, 2.9vw, 3rem);
+}
+
+.pp-brand {
+  display: block;
+  width: clamp(10rem, 17vw, 15.5rem);
+}
+
+.pp-desktop-links,
+.pp-nav-tools {
+  display: flex;
+  align-items: center;
+
+  gap: clamp(.35rem, 1vw, 1rem);
+}
+
+.pp-nav-tools {
+  justify-content: flex-end;
+}
+
+.pp-nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+
+  min-height: 2.75rem;
+
+  padding:
+    .5rem
+    clamp(.55rem, 1.1vw, 1.25rem);
+
+  color: var(--text-color);
+
+  font-size: .93rem;
+  font-weight: 650;
+
+  white-space: nowrap;
+  border-radius: .75rem;
+
+  transition:
+    color .15s,
+    background .15s;
+}
+
+.pp-nav-item:hover,
+.pp-nav-item-active {
+  background: var(--selected-bg);
+  color: var(--link-color);
+}
+
+/* =========================================================
+   NAVIGATION ICON BUTTONS
+   ========================================================= */
+
+.pp-icon-button {
+  width: 2.55rem;
+  height: 2.55rem;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  color: var(--text-color);
+  background: var(--nav-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+
+  cursor: pointer;
+}
+
+.pp-icon-button:hover:not(:disabled) {
+  border-color: var(--selected-border);
+  color: var(--link-color);
+}
+
+.pp-icon-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   ACCOUNT MENU
+   ========================================================= */
+
+.pp-account-menu,
+.pp-mobile-menu {
+  position: relative;
+}
+
+.pp-account-menu summary,
+.pp-mobile-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.pp-account-menu summary::-webkit-details-marker,
+.pp-mobile-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.pp-account-summary {
+  display: flex;
+  align-items: center;
+
+  gap: .7rem;
+
+  padding: .55rem .8rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .75rem;
+
+  font-weight: 600;
+
+  background: var(--card-bg);
+  color: var(--text-color);
+
+  max-width: 15rem;
+}
+
+.pp-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-dropdown-panel,
+.pp-mobile-panel {
+  position: absolute;
+
+  right: 0;
+  top: calc(100% + .55rem);
+
+  z-index: 150;
+
+  min-width: 14rem;
+  padding: .5rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: .85rem;
+
+  box-shadow:
+    0 1rem 2.4rem rgba(13, 39, 78, .18);
+}
+
+.pp-dropdown-heading {
+  display: block;
+
+  padding: .6rem .7rem;
+
+  font-size: .75rem;
+  color: var(--text-color);
+
+  opacity: .72;
+}
+
+.pp-dropdown-link,
+.pp-mobile-link {
+  display: flex;
+  align-items: center;
+
+  gap: .65rem;
+
+  width: 100%;
+  padding: .72rem .8rem;
+
+  border-radius: .6rem;
+
+  background: transparent;
+  color: var(--text-color);
+
+  font-size: .9rem;
+  text-align: left;
+}
+
+.pp-dropdown-link:hover,
+.pp-mobile-link:hover,
+.pp-mobile-link-active {
+  background: var(--selected-bg);
+  color: var(--link-color);
+}
+
+.pp-mobile-menu {
+  display: none;
+}
+
+/* =========================================================
+   JOBS HERO
+   ========================================================= */
+
+.pp-jobs-page {
+  width: 100%;
+}
+
+.pp-jobs-hero {
+  position: relative;
+  isolation: isolate;
+
+  overflow: hidden;
+
+  display: flex;
+  align-items: center;
+
+  min-height: clamp(9rem, 12vw, 12.5rem);
+
+  padding:
+    clamp(1.1rem, 2vw, 2rem)
+    clamp(1.25rem, 2vw, 2.5rem);
+
+  margin: calc(-1 * var(--section-gap));
+  margin-bottom: clamp(1.2rem, 2vw, 2rem);
+
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #e6f2ff 62%,
+      #bad9ff 100%
+    );
+}
+
+/* Existing image from public/images/homepage */
+
+.pp-jobs-hero-photo {
+  position: absolute;
+  inset: 0 0 0 auto;
+
+  z-index: -2;
+
+  width: 42%;
+
+  background:
+    url("/images/homepage/construction-framing.png")
+    center 48% / cover no-repeat;
+
+  -webkit-mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 57%
+    );
+
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 57%
+    );
+}
+
+.pp-jobs-hero-wave {
+  position: absolute;
+  inset: 0;
+
+  z-index: -1;
+
+  pointer-events: none;
+
+  background:
+    radial-gradient(
+      ellipse 38% 105% at 61% 130%,
+      rgba(89, 162, 247, .38) 0 55%,
+      transparent 56%
+    ),
+    radial-gradient(
+      ellipse 35% 80% at 77% 125%,
+      rgba(152, 206, 255, .36) 0 59%,
+      transparent 60%
+    ),
+    linear-gradient(
+      to right,
+      var(--bg-color) 0%,
+      rgba(242, 248, 255, .55) 55%,
+      transparent 76%
+    );
+}
+
+.pp-jobs-hero h1 {
+  font-size: clamp(2rem, 3.3vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+
+.pp-jobs-hero p:not(.pp-eyebrow) {
+  margin-top: .3rem;
+
+  color: #344763;
+
+  font-size: clamp(.9rem, 1vw, 1rem);
+}
+
+.pp-eyebrow {
+  margin-bottom: .35rem;
+
+  color: #075bda;
+
+  font-size: .8rem;
+  font-weight: 800;
+
+  letter-spacing: .19em;
+  text-transform: uppercase;
+}
+
+.pp-title-underline {
+  display: block;
+
+  margin-top: .8rem;
+
+  width: 3.4rem;
+  height: .24rem;
+
+  border-radius: 3rem;
+  background: #0667ef;
+}
+
+/* =========================================================
+   JOBS CONTENT
+   ========================================================= */
+
+.pp-jobs-content {
+  width: 100%;
+}
+
+.pp-filters-card,
+.pp-jobs-table-card {
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .5rem 1.7rem rgba(16, 65, 122, .09);
+}
+
+/* =========================================================
+   FILTER BAR
+   ========================================================= */
+
+.pp-filters-card {
+  display: grid;
+
+  grid-template-columns:
+    minmax(14rem, 1.75fr)
+    repeat(3, minmax(8rem, .85fr))
+    auto
+    auto;
+
+  align-items: end;
+
+  gap: clamp(.6rem, 1.25vw, 1.25rem);
+
+  padding: clamp(1rem, 1.5vw, 1.5rem);
+}
+
+.pp-filter-search {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+
+  height: 2.7rem;
+}
+
+.pp-filter-search svg {
+  position: absolute;
+  left: .85rem;
+
+  color: var(--text-color);
+  pointer-events: none;
+}
+
+.pp-filter-search input,
+.pp-filter-field select,
+.pp-rows-picker select,
+.pp-jump-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.7rem;
+
+  padding: .5rem .85rem;
+
+  background: var(--input-bg);
+
+  border: 1px solid #c7d5e9;
+  border-radius: .65rem;
+
+  color: var(--text-color);
+
+  outline-offset: 2px;
+}
+
+.pp-filter-search input {
+  padding-left: 2.7rem;
+}
+
+.pp-filter-field {
+  display: flex;
+  flex-direction: column;
+
+  align-items: stretch;
+
+  gap: .25rem;
+  min-width: 0;
+}
+
+.pp-filter-field > span {
+  font-weight: 700;
+  font-size: .8rem;
+
+  color: var(--text-color);
+}
+
+.pp-filter-field select {
+  font-size: .87rem;
+}
+
+.pp-filter-submit,
+.pp-filter-clear {
+  white-space: nowrap;
+  min-height: 2.7rem;
+}
+
+/* =========================================================
+   BUTTONS
+   ========================================================= */
+
+.pp-button-primary,
+.pp-button-outline {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: .5rem;
+
+  min-height: 2.65rem;
+
+  padding: .55rem 1rem;
+
+  border-radius: .65rem;
+
+  font-size: .9rem;
+  font-weight: 700;
+
+  text-align: center;
+  white-space: nowrap;
+
+  cursor: pointer;
+
+  transition:
+    filter .15s,
+    background-color .15s,
+    border-color .15s;
+}
+
+.pp-button-primary {
+  background: #0868ef;
+
+  border: 1px solid #0868ef;
+
+  color: white;
+}
+
+.pp-button-primary:hover {
+  background: #0055cf;
+}
+
+.pp-button-outline {
+  background: var(--card-bg);
+  color: var(--link-color);
+
+  border: 1px solid #aac2e7;
+}
+
+.pp-button-outline:hover {
+  background: var(--selected-bg);
+  border-color: var(--link-color);
+}
+
+/* =========================================================
+   TABLE TOOLBAR
+   ========================================================= */
+
+.pp-jobs-actions-bar {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  flex-wrap: wrap;
+
+  gap: 1rem;
+
+  margin: 1.35rem .5rem .9rem;
+}
+
+.pp-add-job {
+  min-width: 9.5rem;
+}
+
+.pp-view-tools {
+  display: flex;
+
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: .65rem;
+}
+
+.pp-view-caption {
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+.pp-customize-wrap {
+  position: relative;
+}
+
+.pp-customize-button {
+  min-height: 2.4rem;
+  padding: .45rem .85rem;
+
+  color: var(--text-color);
+}
+
+/* =========================================================
+   CUSTOMIZE COLUMNS
+   ========================================================= */
+
+.pp-column-popover {
+  position: absolute;
+
+  top: calc(100% + .45rem);
+  right: 0;
+
+  z-index: 50;
+
+  min-width: 16rem;
+  padding: 1rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: .85rem;
+
+  box-shadow:
+    0 .7rem 2rem rgba(12, 45, 87, .17);
+}
+
+.pp-column-popover strong {
+  font-size: .93rem;
+}
+
+.pp-column-popover p {
+  font-size: .75rem;
+  opacity: .7;
+
+  margin: .25rem 0 .7rem;
+}
+
+.pp-column-popover label {
+  display: flex;
+  align-items: center;
+
+  gap: .6rem;
+
+  padding: .3rem 0;
+
+  font-size: .85rem;
+}
+
+.pp-column-popover input {
+  accent-color: #0764e9;
+}
+
+.pp-column-popover button {
+  margin-top: .6rem;
+
+  color: var(--link-color);
+
+  font-size: .84rem;
+  font-weight: 700;
+}
+
+/* =========================================================
+   VIEW PRESETS
+   ========================================================= */
+
+.pp-view-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: .15rem;
+
+  border: 1px solid #cddbef;
+  border-radius: .65rem;
+
+  padding: .2rem;
+}
+
+.pp-view-choice {
+  display: flex;
+  align-items: center;
+
+  gap: .45rem;
+
+  padding: .5rem .65rem;
+
+  border-radius: .5rem;
+
+  font-size: .82rem;
+
+  white-space: nowrap;
+}
+
+.pp-view-choice-active {
+  color: #0058d2;
+  background: #dfedff;
+}
+
+.pp-radio-dot {
+  width: 1rem;
+  height: 1rem;
+
+  border-radius: 50%;
+
+  border: 1.5px solid #98acc8;
+}
+
+.pp-view-choice-active .pp-radio-dot {
+  border: .3rem solid #076aff;
+  background: white;
+}
+
+/* =========================================================
+   JOBS TABLE
+   ========================================================= */
+
+.pp-jobs-table-card {
+  overflow: hidden;
+
+  padding: .85rem 1rem 1rem;
+}
+
+.pp-jobs-table-scroll {
+  overflow-x: auto;
+}
+
+.pp-jobs-table {
+  width: 100%;
+  min-width: 67rem;
+
+  border-collapse: collapse;
+
+  font-size: .82rem;
+  line-height: 1.4;
+}
+
+.pp-jobs-table th {
+  background: #eaf3ff;
+  color: #0c1d40;
+
+  font-weight: 750;
+  text-align: left;
+
+  padding: .7rem .8rem;
+
+  white-space: nowrap;
+}
+
+.pp-jobs-table th:first-child {
+  border-radius: .55rem 0 0 .55rem;
+}
+
+.pp-jobs-table th:last-child {
+  border-radius: 0 .55rem .55rem 0;
+}
+
+.pp-table-sort {
+  display: inline-flex;
+  align-items: center;
+
+  gap: .4rem;
+}
+
+.pp-table-sort:hover {
+  color: #0066ed;
+}
+
+.pp-jobs-table td {
+  padding: .43rem .8rem;
+
+  border-bottom: 1px solid var(--border-color);
+
+  vertical-align: middle;
+}
+
+.pp-jobs-table tbody tr:nth-child(even) {
+  background: rgba(126, 170, 226, .07);
+}
+
+.pp-jobs-table tbody tr:hover {
+  background: var(--selected-bg);
+}
+
+.pp-jobs-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.pp-local-job-link {
+  font-size: .97rem;
+  font-weight: 800;
+
+  color: var(--link-color);
+}
+
+.pp-local-job-link:hover,
+.pp-phone-link:hover {
+  text-decoration: underline;
+}
+
+.pp-customer-cell,
+.pp-address-cell {
+  white-space: nowrap;
+}
+
+.pp-phone-link {
+  display: inline-flex;
+  align-items: center;
+
+  gap: .45rem;
+
+  color: var(--link-color);
+
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   STATUS BADGES
+   ========================================================= */
+
+.pp-status {
+  display: inline-flex;
+  align-items: center;
+
+  gap: .45rem;
+
+  padding: .23rem .65rem;
+
+  border-radius: 99rem;
+
+  white-space: nowrap;
+
+  font-weight: 750;
+  font-size: .76rem;
+}
+
+.pp-status-dot {
+  display: inline-block;
+
+  width: .48rem;
+  height: .48rem;
+
+  border-radius: 50%;
+
+  background: currentColor;
+}
+
+.pp-status-green {
+  background: #d7f7e0;
+  color: #126c34;
+}
+
+.pp-status-blue {
+  background: #dcecff;
+  color: #005ad0;
+}
+
+.pp-status-amber {
+  background: #fff0c6;
+  color: #915300;
+}
+
+.pp-status-slate {
+  background: #e9edf3;
+  color: #475569;
+}
+
+.pp-status-purple {
+  background: #e9dcff;
+  color: #7131c7;
+}
+
+.pp-status-red {
+  background: #fee2e2;
+  color: #b42318;
+}
+
+/* =========================================================
+   JOB ACTIONS
+   ========================================================= */
+
+.pp-actions-cell {
+  text-align: right;
+}
+
+.pp-row-action-button {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 1rem;
+
+  padding: .3rem .6rem;
+
+  min-width: 7rem;
+
+  background: var(--input-bg);
+  color: var(--text-color);
+
+  border: 1px solid #c8d5e7;
+  border-radius: .5rem;
+
+  font-weight: 600;
+}
+
+.pp-row-action-button:hover {
+  border-color: var(--link-color);
+}
+
+.pp-empty-jobs {
+  text-align: center;
+
+  padding: 2.5rem !important;
+
+  opacity: .7;
+}
+
+/* =========================================================
+   PAGINATION
+   ========================================================= */
+
+.pp-jobs-pagination {
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 1rem;
+  flex-wrap: wrap;
+
+  padding: 1rem .2rem .25rem;
+
+  border-top: 1px solid var(--border-color);
+
+  margin-top: 1rem;
+
+  font-size: .8rem;
+}
+
+.pp-rows-picker,
+.pp-jump-form,
+.pp-page-buttons {
+  display: flex;
+  align-items: center;
+
+  gap: .45rem;
+}
+
+.pp-rows-picker {
+  flex-direction: row;
+  white-space: nowrap;
+}
+
+.pp-rows-picker select {
+  min-height: 2.2rem;
+  width: 4.5rem;
+
+  padding: .3rem .5rem;
+}
+
+.pp-page-button {
+  min-width: 2rem;
+  height: 2.15rem;
+
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  border: 1px solid #cfdcf0;
+  border-radius: .5rem;
+
+  padding: .25rem .45rem;
+
+  font-weight: 700;
+}
+
+.pp-page-button:hover {
+  border-color: var(--link-color);
+  background: var(--selected-bg);
+}
+
+.pp-page-active {
+  background: #0a65ed;
+  border-color: #0a65ed;
+
+  color: white;
+}
+
+.pp-page-active:hover {
+  background: #0a65ed;
+  color: white;
+}
+
+.pp-page-button[aria-disabled="true"] {
+  pointer-events: none;
+  opacity: .4;
+}
+
+.pp-page-ellipsis {
+  padding: 0 .25rem;
+}
+
+.pp-jump-form input {
+  min-height: 2.15rem;
+  width: 3.7rem;
+
+  padding: .3rem .4rem;
+
+  text-align: center;
+}
+
+.pp-jump-form .pp-button-outline {
+  min-height: 2.15rem;
+
+  padding: .3rem .75rem;
+}
+
+/* =========================================================
+   ACTIONS MENU
+   ========================================================= */
+
+.pp-row-action-menu {
+  position: fixed;
+  z-index: 200;
+
+  width: 11.25rem;
+
+  padding: .4rem;
+
+  border: 1px solid #d9e3f2;
+  border-radius: .7rem;
+
+  background: white;
+  color: #101e39;
+
+  box-shadow:
+    0 .6rem 1.5rem rgba(16, 42, 80, .2);
+}
+
+.pp-row-action-item {
+  width: 100%;
+
+  display: flex;
+  align-items: center;
+
+  gap: .5rem;
+
+  text-align: left;
+
+  border-radius: .45rem;
+
+  padding: .6rem .7rem;
+
+  font-size: .86rem;
+}
+
+.pp-row-action-item:hover {
+  background: #eaf3ff;
+}
+
+.pp-row-action-danger {
+  color: #b42318;
+}
+
+/* =========================================================
+   DELETE CONFIRMATION MODAL
+   ========================================================= */
+
+.pp-delete-overlay {
+  position: fixed;
+  inset: 0;
+
+  z-index: 300;
+
+  display: grid;
+  place-items: center;
+
+  padding: 1rem;
+
+  background: rgba(9, 25, 52, .54);
+
+  backdrop-filter: blur(3px);
+}
+
+.pp-delete-dialog {
+  width: min(100%, 28rem);
+
+  padding: 1.5rem;
+
+  border-radius: 1rem;
+
+  background: white;
+  color: #0c1d40;
+
+  box-shadow:
+    0 1rem 3rem rgba(0, 0, 0, .23);
+}
+
+.pp-delete-dialog h2 {
+  color: #0c1d40;
+
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.pp-delete-dialog p {
+  margin-top: .75rem;
+
+  color: #485b78;
+
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.pp-delete-dialog .pp-delete-error {
+  color: #b42318;
+}
+
+.pp-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+
+  gap: .65rem;
+
+  margin-top: 1.25rem;
+}
+
+.pp-delete-confirm {
+  padding: .65rem 1rem;
+
+  background: #dc2626;
+  color: white;
+
+  border-radius: .65rem;
+
+  font-weight: 700;
+}
+
+.pp-delete-confirm:disabled {
+  opacity: .5;
+}
+
+/* =========================================================
+   DARK THEME COMPATIBILITY
+   ========================================================= */
+
+.dashboard-root[data-theme="dark"] .pp-jobs-hero {
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #172e4d 68%,
+      #17355f 100%
+    );
+}
+
+.dashboard-root[data-theme="dark"] .pp-jobs-hero-wave {
+  background:
+    linear-gradient(
+      to right,
+      var(--bg-color) 0%,
+      rgba(17, 34, 57, .65) 55%,
+      transparent 75%
+    );
+}
+
+.dashboard-root[data-theme="dark"] .pp-jobs-hero p:not(.pp-eyebrow) {
+  color: #d7e7ff;
+}
+
+.dashboard-root[data-theme="dark"] .pp-jobs-table th {
+  background: #263953;
+  color: #e5efff;
+}
+
+.dashboard-root[data-theme="dark"] .pp-view-choice-active {
+  background: #203c60;
+  color: #a9d4ff;
+}
+
+/* =========================================================
+   TABLET RESPONSIVENESS
+   ========================================================= */
+
+@media (max-width: 1100px) {
+
+  .pp-filters-card {
+    grid-template-columns:
+      repeat(3, minmax(0, 1fr));
+  }
+
+  .pp-filter-search {
+    grid-column: 1 / -1;
+  }
+
+  .pp-filter-submit,
+  .pp-filter-clear {
+    width: 100%;
+  }
+
+  .pp-topbar-inner {
+    grid-template-columns: auto 1fr;
+  }
+
+  .pp-desktop-links {
+    display: none;
+  }
+
+  .pp-mobile-menu {
+    display: block;
+  }
+
+}
+
+/* =========================================================
+   MOBILE RESPONSIVENESS
+   ========================================================= */
+
+@media (max-width: 680px) {
+
+  .pp-topbar-inner {
+    gap: .4rem;
+
+    padding-inline: .75rem;
+  }
+
+  .pp-brand {
+    width: clamp(
+      8.5rem,
+      36vw,
+      12rem
+    );
+  }
+
+  .pp-nav-tools {
+    gap: .3rem;
+  }
+
+  .pp-account-summary {
+    padding: .4rem;
+    gap: .2rem;
+  }
+
+  .pp-account-name {
+    display: none;
+  }
+
+  .pp-nav-tools > .pp-icon-button:nth-child(2) {
+    display: none;
+  }
+
+  .pp-filters-card {
+    grid-template-columns: 1fr;
+  }
+
+  .pp-filter-search {
+    grid-column: auto;
+  }
+
+  .pp-filter-submit,
+  .pp-filter-clear {
+    width: 100%;
+  }
+
+  .pp-view-tools {
+    justify-content: flex-start;
+  }
+
+  .pp-view-selector {
+    width: 100%;
+  }
+
+  .pp-view-choice {
+    flex: 1;
+
+    justify-content: center;
+
+    font-size: .74rem;
+  }
+
+  .pp-jobs-hero-photo {
+    width: 58%;
+    opacity: .5;
+  }
+
+  .pp-jobs-hero-wave {
+    background:
+      linear-gradient(
+        to right,
+        var(--bg-color),
+        rgba(239, 248, 255, .7)
+      );
+  }
+
+  .pp-jobs-pagination {
+    align-items: flex-start;
+  }
+
+  .pp-page-buttons {
+    flex-wrap: wrap;
+  }
+
+}
+
+/* =========================================================
+   FIX: CUSTOMIZE COLUMNS POPUP
+   ========================================================= */
+
+.dashboard-root .pp-column-popover {
+  width: min(18rem, calc(100vw - 2rem));
+  min-width: 0;
+  padding: 1.15rem;
+  box-sizing: border-box;
+}
+
+.dashboard-root .pp-column-popover strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.95rem;
+}
+
+.dashboard-root .pp-column-popover p {
+  margin-bottom: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.dashboard-root .pp-column-popover label {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+  align-items: center;
+  justify-content: start;
+  justify-items: start;
+
+  width: 100%;
+  gap: 0.75rem;
+
+  margin: 0;
+  padding: 0.55rem 0.35rem;
+
+  border-radius: 0.4rem;
+
+  font-size: 0.87rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+
+  cursor: pointer;
+}
+
+.dashboard-root .pp-column-popover label:hover {
+  background: var(--selected-bg);
+}
+
+.dashboard-root .pp-column-popover input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+
+  margin: 0;
+  padding: 0;
+
+  accent-color: #0868ef;
+  cursor: pointer;
+}
+
+.dashboard-root .pp-column-popover button {
+  display: block;
+  width: 100%;
+
+  margin-top: 0.85rem;
+  padding: 0.65rem;
+
+  border-top: 1px solid var(--border-color);
+
+  color: var(--link-color);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.dashboard-root .pp-column-popover button:hover {
+  background: var(--selected-bg);
+  border-radius: 0.4rem;
+}
+
+/* =========================================================
+   COMPANY PAGE REDESIGN
+   ========================================================= */
+
+.ppc {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-color);
+}
+
+/* HERO */
+
+.ppc-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+
+  margin:
+    calc(-1 * var(--section-gap))
+    calc(-1 * var(--section-gap))
+    1.25rem;
+
+  padding:
+    1.25rem
+    clamp(1.25rem, 3vw, 3rem);
+
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #eaf4ff 65%,
+      #b4d7ff 100%
+    );
+}
+
+.ppc-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  z-index: -1;
+
+  background:
+    radial-gradient(
+      ellipse 50% 105% at 72% 135%,
+      rgba(68, 157, 255, .25) 0 55%,
+      transparent 56%
+    ),
+    radial-gradient(
+      ellipse 45% 85% at 100% 115%,
+      rgba(89, 174, 255, .4) 0 60%,
+      transparent 61%
+    );
+}
+
+.ppc-hero-content {
+  position: relative;
+}
+
+.ppc-eyebrow {
+  color: #0868ef;
+  font-size: .8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.ppc-hero-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: 1rem;
+}
+
+.ppc-hero h1 {
+  margin-top: .3rem;
+
+  font-size: clamp(1.8rem, 2.6vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.15;
+}
+
+.ppc-hero-heading p {
+  margin-top: .35rem;
+
+  font-size: clamp(.85rem, 1vw, 1rem);
+  color: #405572;
+}
+
+.ppc-title-underline {
+  display: block;
+
+  width: 3.5rem;
+  height: .25rem;
+
+  margin-top: .85rem;
+
+  background: #0868ef;
+  border-radius: 1rem;
+}
+
+/* PAGE GRID */
+
+.ppc-page-grid {
+  display: grid;
+
+  grid-template-columns:
+    minmax(0, 1.8fr)
+    minmax(19rem, 1fr);
+
+  align-items: start;
+
+  gap: clamp(.85rem, 1.5vw, 1.5rem);
+
+  padding:
+    0
+    clamp(.25rem, .6vw, .65rem);
+}
+
+.ppc-main-column,
+.ppc-side-column {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: .85rem;
+}
+
+/* CARDS */
+
+.ppc-card {
+  min-width: 0;
+  overflow: hidden;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .35rem 1.25rem rgba(18, 59, 111, .07);
+}
+
+.ppc-card-heading {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+
+  gap: .7rem;
+
+  padding: .85rem 1.1rem;
+
+  border-bottom: 1px solid var(--border-color);
+}
+
+.ppc-card-heading-title {
+  display: flex;
+  align-items: center;
+
+  gap: .85rem;
+
+  min-width: 0;
+}
+
+.ppc-card-heading-title svg {
+  flex-shrink: 0;
+  color: #0870f7;
+}
+
+.ppc-card-heading h2 {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.ppc-card-content {
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+/* FIELD GRID */
+
+.ppc-fields-grid,
+.ppc-contractor-content {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: .85rem 1.1rem;
+}
+
+.ppc-form-field,
+.ppc-value-field {
+  display: flex;
+  flex-direction: column;
+
+  align-items: stretch;
+
+  gap: .3rem;
+
+  min-width: 0;
+}
+
+.ppc-form-field label,
+.ppc-value-field > span {
+  display: block;
+
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.ppc-field-full {
+  grid-column: 1 / -1;
+}
+
+.ppc-input {
+  display: block;
+
+  width: 100%;
+  min-width: 0;
+
+  min-height: 2.4rem;
+
+  padding: .5rem .7rem;
+
+  background: var(--input-bg);
+  color: var(--text-color);
+
+  border: 1px solid #c7d5e8;
+  border-radius: .55rem;
+
+  font-size: .89rem;
+
+  outline: none;
+
+  transition:
+    border-color .15s,
+    box-shadow .15s;
+}
+
+.ppc-input:focus {
+  border-color: #0868ef;
+  box-shadow: 0 0 0 3px rgba(8, 104, 239, .12);
+}
+
+.ppc-input[readonly] {
+  background: var(--selected-bg);
+  cursor: default;
+}
+
+.ppc-textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.ppc-value-field p,
+.ppc-readonly-value {
+  margin: 0;
+
+  min-height: 2.4rem;
+
+  padding: .5rem .7rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .55rem;
+
+  background: var(--input-bg);
+
+  color: var(--text-color);
+
+  font-size: .89rem;
+  overflow-wrap: anywhere;
+}
+
+/* CONTRACTOR TABS */
+
+.ppc-contractor-tabs {
+  display: flex;
+  align-items: center;
+
+  gap: .5rem;
+
+  margin-bottom: 1rem;
+
+  overflow-x: auto;
+  padding-bottom: .2rem;
+}
+
+.ppc-contractor-tab {
+  flex: 1 0 auto;
+
+  min-height: 2.45rem;
+
+  padding: .5rem .85rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .65rem;
+
+  background: var(--selected-bg);
+  color: var(--text-color);
+
+  font-size: .8rem;
+  font-weight: 700;
+
+  white-space: nowrap;
+
+  transition:
+    background-color .15s,
+    color .15s;
+}
+
+.ppc-contractor-tab:hover {
+  border-color: #0868ef;
+}
+
+.ppc-contractor-tab-active {
+  background: #0868ef;
+  border-color: #0868ef;
+
+  color: white;
+}
+
+/* COMPANY ASSETS */
+
+.ppc-current-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 1rem;
+
+  margin-bottom: .85rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .7rem;
+
+  background: white;
+}
+
+.ppc-upload-zone {
+  display: flex;
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: .4rem;
+
+  min-height: 8rem;
+
+  padding: 1rem;
+
+  border: 1.5px dashed #5d9fff;
+  border-radius: .8rem;
+
+  background: rgba(126, 185, 255, .08);
+
+  text-align: center;
+}
+
+.ppc-upload-zone svg {
+  color: #0868ef;
+}
+
+.ppc-upload-zone button {
+  color: var(--text-color);
+
+  font-size: .85rem;
+  font-weight: 700;
+
+  overflow-wrap: anywhere;
+}
+
+.ppc-upload-zone button:hover {
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
+.ppc-upload-zone p,
+.ppc-upload-note {
+  font-size: .75rem;
+  color: var(--text-color);
+  opacity: .75;
+}
+
+/* DOCUMENTS */
+
+.ppc-section-description {
+  font-size: .85rem;
+  line-height: 1.5;
+
+  margin-bottom: .85rem;
+}
+
+.ppc-documents-empty {
+  display: flex;
+  flex-direction: column;
+
+  justify-content: center;
+  align-items: center;
+
+  gap: .55rem;
+
+  min-height: 9rem;
+
+  padding: 1rem;
+
+  text-align: center;
+
+  background: var(--selected-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: .8rem;
+}
+
+.ppc-documents-empty svg {
+  color: #8ab9f7;
+}
+
+.ppc-documents-empty strong {
+  font-size: .9rem;
+}
+
+.ppc-documents-empty p {
+  font-size: .8rem;
+  opacity: .8;
+}
+
+.ppc-coming-soon {
+  padding: .3rem .75rem;
+
+  background: #dcecff;
+  color: #0868ef;
+
+  border-radius: 2rem;
+
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+/* RECORD DETAILS */
+
+.ppc-record-details {
+  display: grid;
+
+  grid-template-columns: 1fr 1fr;
+
+  gap: 1rem;
+}
+
+.ppc-record-details > div {
+  display: flex;
+  flex-direction: column;
+
+  gap: .2rem;
+}
+
+.ppc-record-details > div + div {
+  padding-left: 1rem;
+  border-left: 1px solid var(--border-color);
+}
+
+.ppc-record-details span {
+  font-size: .75rem;
+  opacity: .8;
+}
+
+.ppc-record-details strong {
+  font-size: .85rem;
+}
+
+/* BUTTONS */
+
+.ppc-button-primary,
+.ppc-button-outline {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: .55rem;
+
+  min-height: 2.6rem;
+
+  padding: .6rem 1.2rem;
+
+  border-radius: .75rem;
+
+  font-size: .85rem;
+  font-weight: 750;
+
+  white-space: nowrap;
+}
+
+.ppc-button-primary {
+  background: #0868ef;
+  border: 1px solid #0868ef;
+  color: white;
+}
+
+.ppc-button-primary:hover {
+  background: #0054ca;
+}
+
+.ppc-button-outline {
+  background: var(--card-bg);
+  border: 1px solid #a9bedb;
+  color: var(--text-color);
+}
+
+.ppc-button-outline:hover {
+  background: var(--selected-bg);
+}
+
+.ppc-button-primary:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+/* SAVE BAR */
+
+.ppc-save-bar {
+  display: flex;
+
+  align-items: center;
+  justify-content: flex-end;
+
+  flex-wrap: wrap;
+
+  gap: 1rem;
+
+  margin-top: 1rem;
+  padding: .85rem 1rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .3rem 1rem rgba(18, 59, 111, .09);
+}
+
+.ppc-save-actions {
+  display: flex;
+  align-items: center;
+
+  gap: .75rem;
+}
+
+.ppc-save-error {
+  color: #dc2626;
+  font-size: .85rem;
+}
+
+/* DARK MODE */
+
+.dashboard-root[data-theme="dark"] .ppc-hero {
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #1a3455 70%,
+      #215184 100%
+    );
+}
+
+.dashboard-root[data-theme="dark"] .ppc-hero-heading p {
+  color: #c6dcf8;
+}
+
+/* TABLET */
+
+@media (max-width: 1050px) {
+  .ppc-page-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ppc-side-column {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 650px) {
+  .ppc-fields-grid,
+  .ppc-contractor-content,
+  .ppc-side-column {
+    grid-template-columns: 1fr;
+  }
+
+  .ppc-field-full-mobile {
+    grid-column: auto;
+  }
+
+  .ppc-hero {
+    padding: 1.25rem;
+  }
+
+  .ppc-card-content {
+    padding: .9rem;
+  }
+
+  .ppc-save-actions {
+    width: 100%;
+  }
+
+  .ppc-save-actions > * {
+    flex: 1;
+  }
+}
+
+/* ============================================================
+   USERS PAGE REDESIGN
+   ============================================================ */
+
+.ppu-page {
+  width: 100%;
+  min-width: 0;
+
+  color: var(--text-color);
+}
+
+/* ============================================================
+   HERO
+   ============================================================ */
+
+.ppu-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  min-height: clamp(10rem, 13vw, 13rem);
+
+  margin:
+    calc(-1 * var(--section-gap))
+    calc(-1 * var(--section-gap))
+    1.5rem;
+
+  padding:
+    clamp(1.3rem, 2.5vw, 2.5rem)
+    clamp(1.25rem, 3vw, 3rem);
+
+  background:
+    linear-gradient(
+      110deg,
+      #ffffff 0%,
+      #edf6ff 45%,
+      #badcff 100%
+    );
+}
+
+.ppu-hero::before {
+  content: "";
+
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+
+  pointer-events: none;
+
+  background:
+    radial-gradient(
+      ellipse 58% 110% at 68% 140%,
+      rgba(67, 154, 255, .25) 0 55%,
+      transparent 56%
+    ),
+    radial-gradient(
+      ellipse 46% 90% at 100% 118%,
+      rgba(62, 155, 255, .35) 0 60%,
+      transparent 61%
+    );
+}
+
+.ppu-hero-content {
+  position: relative;
+}
+
+.ppu-eyebrow {
+  color: #0868ef;
+
+  font-size: .85rem;
+  font-weight: 800;
+
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.ppu-hero-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: 1.25rem;
+}
+
+.ppu-hero h1 {
+  margin-top: .3rem;
+
+  font-size: clamp(2rem, 3vw, 2.8rem);
+
+  font-weight: 800;
+  letter-spacing: -.035em;
+
+  line-height: 1.12;
+
+  color: #091a3e;
+}
+
+.ppu-hero-description {
+  margin-top: .35rem;
+
+  color: #344d72;
+
+  font-size: clamp(.9rem, 1vw, 1rem);
+}
+
+.ppu-hero-underline {
+  display: block;
+
+  width: 3.5rem;
+  height: .25rem;
+
+  margin-top: 1rem;
+
+  border-radius: 1rem;
+  background: #0868ef;
+}
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+
+.ppu-primary-button,
+.ppu-outline-button {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: .65rem;
+
+  min-height: 2.8rem;
+
+  padding: .65rem 1.3rem;
+
+  border-radius: .75rem;
+
+  font-size: .92rem;
+  font-weight: 750;
+
+  white-space: nowrap;
+
+  cursor: pointer;
+
+  transition:
+    background .15s,
+    border-color .15s,
+    color .15s;
+}
+
+.ppu-primary-button {
+  background: #0868ef;
+  border: 1px solid #0868ef;
+
+  color: white;
+}
+
+.ppu-primary-button:hover {
+  background: #0056cf;
+}
+
+.ppu-outline-button {
+  background: var(--card-bg);
+
+  border: 1px solid #0868ef;
+
+  color: #0868ef;
+}
+
+.ppu-outline-button:hover {
+  background: var(--selected-bg);
+}
+
+.ppu-primary-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   FILTER BAR
+   ============================================================ */
+
+.ppu-filter-card {
+  display: grid;
+
+  grid-template-columns:
+    minmax(12rem, 2fr)
+    minmax(9rem, .85fr)
+    minmax(8rem, .65fr)
+    auto;
+
+  align-items: end;
+
+  gap: clamp(.75rem, 1.5vw, 1.5rem);
+
+  padding: clamp(1rem, 1.6vw, 1.6rem);
+
+  margin-bottom: 1.5rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .5rem 1.6rem rgba(16, 65, 122, .07);
+}
+
+.ppu-search-field {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+}
+
+.ppu-search-field svg {
+  position: absolute;
+  left: 1rem;
+
+  color: #0868ef;
+  pointer-events: none;
+}
+
+.ppu-search-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+
+  padding: .65rem 1rem .65rem 3rem;
+
+  border: 1px solid #b8cce9;
+  border-radius: .75rem;
+
+  background: var(--input-bg);
+  color: var(--text-color);
+}
+
+.ppu-filter-select {
+  display: flex;
+  flex-direction: column;
+
+  gap: .3rem;
+  min-width: 0;
+}
+
+.ppu-filter-select span {
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.ppu-filter-select select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+
+  padding: .55rem .8rem;
+
+  background: var(--input-bg);
+
+  border: 1px solid #b8cce9;
+  border-radius: .7rem;
+
+  color: var(--text-color);
+}
+
+.ppu-filter-button {
+  min-height: 2.8rem;
+}
+
+/* ============================================================
+   USERS TABLE
+   ============================================================ */
+
+.ppu-table-card {
+  padding: 1rem 1.3rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .5rem 1.7rem rgba(16, 65, 122, .07);
+}
+
+.ppu-table-scroll {
+  overflow-x: auto;
+}
+
+.ppu-table {
+  width: 100%;
+  min-width: 46rem;
+
+  border-collapse: collapse;
+
+  font-size: .88rem;
+}
+
+.ppu-table th {
+  padding: .85rem .75rem;
+
+  border-bottom: 1px solid var(--border-color);
+
+  color: var(--text-color);
+
+  font-size: .9rem;
+  font-weight: 800;
+
+  text-align: left;
+}
+
+.ppu-table td {
+  padding: .65rem .75rem;
+
+  border-bottom: 1px solid var(--border-color);
+
+  vertical-align: middle;
+}
+
+.ppu-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ppu-table tbody tr:hover {
+  background: var(--selected-bg);
+}
+
+/* ============================================================
+   USERNAME CELL
+   ============================================================ */
+
+.ppu-username-cell {
+  display: flex;
+  align-items: center;
+
+  gap: .9rem;
+}
+
+.ppu-user-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 2.7rem;
+  height: 2.7rem;
+
+  border-radius: 50%;
+
+  background: #deecff;
+  color: #0868ef;
+
+  font-size: .9rem;
+  font-weight: 800;
+}
+
+.ppu-username {
+  font-weight: 750;
+}
+
+/* ============================================================
+   ROW ACTIONS
+   ============================================================ */
+
+.ppu-row-actions {
+  display: flex;
+  align-items: center;
+
+  gap: 1rem;
+}
+
+.ppu-edit-button {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: .5rem;
+
+  padding: .5rem 1rem;
+
+  border-radius: .7rem;
+
+  background: #e2efff;
+
+  color: #0868ef;
+
+  font-size: .85rem;
+  font-weight: 750;
+}
+
+.ppu-edit-button:hover {
+  background: #cfe4ff;
+}
+
+.ppu-more-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 2.5rem;
+  height: 2.5rem;
+
+  border-radius: .7rem;
+
+  background: var(--selected-bg);
+
+  color: var(--text-color);
+}
+
+.ppu-more-button:hover {
+  background: #dcecff;
+  color: #0868ef;
+}
+
+.ppu-actions-menu {
+  position: fixed;
+  z-index: 250;
+
+  width: 11.25rem;
+
+  padding: .4rem;
+
+  border: 1px solid #d7e4f5;
+  border-radius: .75rem;
+
+  background: white;
+  color: #0a1b3f;
+
+  box-shadow:
+    0 .65rem 1.6rem rgba(12, 40, 80, .17);
+}
+
+.ppu-actions-menu a {
+  display: flex;
+  align-items: center;
+
+  gap: .65rem;
+
+  padding: .7rem .8rem;
+
+  border-radius: .5rem;
+
+  font-size: .85rem;
+}
+
+.ppu-actions-menu a:hover {
+  background: #eaf4ff;
+}
+
+/* ============================================================
+   PAGINATION
+   ============================================================ */
+
+.ppu-pagination {
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: 1rem;
+
+  margin-top: 1.25rem;
+  padding: 0 .5rem;
+
+  font-size: .85rem;
+}
+
+.ppu-page-controls {
+  display: flex;
+  align-items: center;
+
+  gap: .6rem;
+}
+
+.ppu-page-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 2.5rem;
+  height: 2.5rem;
+
+  padding: .4rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .7rem;
+
+  background: var(--card-bg);
+
+  font-weight: 750;
+
+  box-shadow:
+    0 .2rem .6rem rgba(16, 65, 122, .06);
+}
+
+.ppu-page-button:hover {
+  border-color: #0868ef;
+}
+
+.ppu-page-active {
+  background: #0868ef;
+  color: white;
+  border-color: #0868ef;
+}
+
+.ppu-page-button[aria-disabled="true"] {
+  opacity: .4;
+  pointer-events: none;
+}
+
+.ppu-empty-state {
+  text-align: center;
+  padding: 2rem !important;
+}
+
+/* ============================================================
+   USER FORM LAYOUT
+   ============================================================ */
+
+.ppu-user-form-layout {
+  width: min(100%, 53rem);
+  padding-bottom: 2rem;
+}
+
+.ppu-user-form-card {
+  overflow: hidden;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .5rem 1.7rem rgba(16, 65, 122, .07);
+}
+
+.ppu-user-form-heading {
+  display: flex;
+  align-items: center;
+
+  gap: 1.1rem;
+
+  padding: 1.4rem 1.8rem;
+
+  border-bottom: 1px solid var(--border-color);
+}
+
+.ppu-form-heading-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 3.3rem;
+  height: 3.3rem;
+
+  color: #0868ef;
+
+  background: var(--selected-bg);
+
+  border-radius: .8rem;
+}
+
+.ppu-user-form-heading h2 {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.ppu-user-form-heading p {
+  margin-top: .25rem;
+
+  font-size: .88rem;
+  opacity: .75;
+}
+
+.ppu-user-fields {
+  display: flex;
+  flex-direction: column;
+
+  gap: 1.15rem;
+
+  padding: 1.5rem 1.8rem;
+}
+
+/* ============================================================
+   FORM FIELDS
+   ============================================================ */
+
+.ppu-form-field {
+  display: flex;
+  flex-direction: column;
+
+  gap: .35rem;
+}
+
+.ppu-form-field label {
+  font-size: .88rem;
+  font-weight: 750;
+}
+
+.ppu-field-description {
+  font-size: .78rem;
+  opacity: .7;
+}
+
+.ppu-input {
+  width: 100%;
+  min-width: 0;
+
+  min-height: 2.7rem;
+
+  padding: .65rem .85rem;
+
+  background: var(--input-bg);
+  color: var(--text-color);
+
+  border: 1px solid #b8cce9;
+  border-radius: .7rem;
+
+  font-size: .92rem;
+
+  outline: none;
+}
+
+.ppu-input:focus {
+  border-color: #0868ef;
+
+  box-shadow:
+    0 0 0 3px rgba(8, 104, 239, .12);
+}
+
+.ppu-readonly-input {
+  background: var(--selected-bg);
+  opacity: .75;
+
+  cursor: default;
+}
+
+/* ============================================================
+   PASSWORD TOGGLE
+   ============================================================ */
+
+.ppu-password-wrapper {
+  position: relative;
+}
+
+.ppu-password-wrapper .ppu-input {
+  padding-right: 3.5rem;
+}
+
+.ppu-password-toggle {
+  position: absolute;
+
+  top: 50%;
+  right: .4rem;
+
+  transform: translateY(-50%);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 2.7rem;
+  height: 2.3rem;
+
+  border-left: 1px solid var(--border-color);
+
+  color: var(--text-color);
+}
+
+.ppu-password-toggle:hover {
+  color: #0868ef;
+}
+
+/* ============================================================
+   FORM FOOTER
+   ============================================================ */
+
+.ppu-user-form-footer {
+  display: flex;
+
+  padding: 1.2rem 1.8rem;
+
+  border-top: 1px solid var(--border-color);
+}
+
+.ppu-form-error {
+  padding: .8rem 1rem;
+
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+
+  border-radius: .7rem;
+
+  color: #b91c1c;
+
+  font-size: .85rem;
+}
+
+/* ============================================================
+   INFORMATION NOTICE
+   ============================================================ */
+
+.ppu-info-notice {
+  display: flex;
+  align-items: center;
+
+  gap: .8rem;
+
+  padding: .85rem 1rem;
+
+  border-radius: .7rem;
+
+  background: #e9f4ff;
+
+  color: #1659a4;
+
+  font-size: .82rem;
+}
+
+.ppu-info-notice svg {
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   DELETE USER
+   ============================================================ */
+
+.ppu-delete-form {
+  margin-top: 1.5rem;
+}
+
+.ppu-delete-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: .6rem;
+
+  min-height: 2.7rem;
+
+  padding: .65rem 1.3rem;
+
+  border: 1px solid #ef4444;
+  border-radius: .75rem;
+
+  background: transparent;
+
+  color: #ef2222;
+
+  font-size: .9rem;
+  font-weight: 750;
+}
+
+.ppu-delete-button:hover {
+  background: #fef2f2;
+}
+
+/* ============================================================
+   DARK MODE
+   ============================================================ */
+
+.dashboard-root[data-theme="dark"] .ppu-hero {
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #1a3455 65%,
+      #215184 100%
+    );
+}
+
+.dashboard-root[data-theme="dark"] .ppu-hero h1 {
+  color: #f0f6ff;
+}
+
+.dashboard-root[data-theme="dark"] .ppu-hero-description {
+  color: #c6dcf8;
+}
+
+/* ============================================================
+   TABLET
+   ============================================================ */
+
+@media (max-width: 1050px) {
+  .ppu-filter-card {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .ppu-search-field {
+    grid-column: 1 / -1;
+  }
+
+  .ppu-filter-button {
+    width: 100%;
+  }
+}
+
+/* ============================================================
+   MOBILE
+   ============================================================ */
+
+@media (max-width: 650px) {
+  .ppu-hero {
+    padding: 1.25rem;
+  }
+
+  .ppu-hero-row {
+    align-items: flex-start;
+  }
+
+  .ppu-filter-card {
+    grid-template-columns: 1fr;
+  }
+
+  .ppu-search-field {
+    grid-column: auto;
+  }
+
+  .ppu-filter-button {
+    width: 100%;
+  }
+
+  .ppu-table-card {
+    padding: .7rem;
+  }
+
+  .ppu-user-form-heading {
+    padding: 1rem;
+  }
+
+  .ppu-user-fields {
+    padding: 1rem;
+  }
+
+  .ppu-user-form-footer {
+    padding: 1rem;
+  }
+
+  .ppu-user-form-footer .ppu-primary-button {
+    width: 100%;
+  }
+
+  .ppu-pagination {
+    align-items: flex-start;
+  }
+}
+
+/* ============================================================
+   PERMITPAPERS SETTINGS REDESIGN
+   ============================================================ */
+
+/* ============================================================
+   PAGE CONTAINER
+   ============================================================ */
+
+.pps-page {
+  width: 100%;
+  min-width: 0;
+
+  color: var(--text-color);
+
+  padding-bottom: 2rem;
+}
+
+.pps-loading {
+  padding: 2rem;
+  color: var(--text-color);
+}
+
+/* ============================================================
+   PAGE HERO
+   ============================================================ */
+
+.pps-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+
+  min-height: clamp(9rem, 12vw, 12rem);
+
+  margin:
+    calc(-1 * var(--section-gap))
+    calc(-1 * var(--section-gap))
+    1.4rem;
+
+  padding:
+    clamp(1.25rem, 2.2vw, 2.25rem)
+    clamp(1.25rem, 3vw, 3rem);
+
+  background:
+    linear-gradient(
+      110deg,
+      #ffffff 0%,
+      #eef6ff 48%,
+      #b6d9ff 100%
+    );
+}
+
+.pps-hero::before {
+  content: "";
+
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+
+  pointer-events: none;
+
+  background:
+    radial-gradient(
+      ellipse 56% 105% at 68% 143%,
+      rgba(65, 153, 255, .25) 0 55%,
+      transparent 56%
+    ),
+    radial-gradient(
+      ellipse 43% 85% at 101% 120%,
+      rgba(51, 153, 255, .38) 0 60%,
+      transparent 61%
+    );
+}
+
+.pps-hero-content {
+  position: relative;
+  z-index: 1;
+}
+
+.pps-eyebrow {
+  color: #0868ef;
+
+  font-size: .85rem;
+  font-weight: 800;
+
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.pps-hero h1 {
+  margin-top: .3rem;
+
+  font-size: clamp(2rem, 3vw, 2.8rem);
+
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.12;
+
+  color: #091a3e;
+}
+
+.pps-hero-description {
+  margin-top: .35rem;
+
+  color: #344d72;
+
+  font-size: clamp(.9rem, 1vw, 1rem);
+}
+
+.pps-hero-underline {
+  display: block;
+
+  width: 3.5rem;
+  height: .25rem;
+
+  margin-top: 1rem;
+
+  border-radius: 1rem;
+  background: #0868ef;
+}
+
+/* ============================================================
+   SETTINGS NAVIGATION
+   ============================================================ */
+
+.pps-tabs {
+  display: flex;
+  align-items: center;
+
+  gap: clamp(.5rem, 1vw, 1rem);
+
+  width: 100%;
+
+  margin-bottom: 1.5rem;
+
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+
+  padding: .3rem .2rem .65rem;
+
+  scrollbar-width: thin;
+}
+
+.pps-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex: 1 0 auto;
+
+  gap: .65rem;
+
+  min-height: 3rem;
+
+  padding: .7rem 1rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .8rem;
+
+  background: var(--card-bg);
+  color: var(--text-color);
+
+  box-shadow:
+    0 .25rem .7rem rgba(12, 51, 100, .08);
+
+  font-size: .85rem;
+  font-weight: 700;
+
+  white-space: nowrap;
+
+  transition:
+    background-color .15s,
+    color .15s,
+    border-color .15s;
+
+  cursor: pointer;
+}
+
+.pps-tab svg {
+  flex-shrink: 0;
+  color: #0868ef;
+}
+
+.pps-tab:hover {
+  background: var(--selected-bg);
+  border-color: #8eb9f8;
+}
+
+.pps-tab-active,
+.pps-tab-active:hover {
+  background: #0868ef;
+  color: white;
+
+  border-color: #0868ef;
+}
+
+.pps-tab-active svg {
+  color: white;
+}
+
+/* ============================================================
+   SETTINGS CARDS
+   ============================================================ */
+
+.pps-card {
+  width: 100%;
+  min-width: 0;
+
+  overflow: hidden;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .5rem 1.7rem rgba(16, 65, 122, .08);
+}
+
+.pps-card-header {
+  display: flex;
+  align-items: center;
+
+  gap: 1.3rem;
+
+  padding:
+    clamp(1rem, 1.5vw, 1.5rem)
+    clamp(1rem, 2vw, 2rem);
+
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pps-card-icon,
+.pps-preference-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 3.5rem;
+  height: 3.5rem;
+
+  border-radius: .85rem;
+
+  background: #e6f1ff;
+  color: #0868ef;
+}
+
+.pps-card-header-text {
+  min-width: 0;
+}
+
+.pps-card-header h2 {
+  font-size: clamp(1.15rem, 1.7vw, 1.6rem);
+
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+
+.pps-card-header p {
+  margin-top: .2rem;
+
+  color: var(--text-color);
+
+  font-size: .88rem;
+  opacity: .75;
+}
+
+.pps-card-body {
+  padding:
+    clamp(1rem, 1.8vw, 1.75rem)
+    clamp(1rem, 2vw, 2rem);
+}
+
+/* ============================================================
+   PREFERENCE ROWS
+   ============================================================ */
+
+.pps-preferences {
+  width: 100%;
+}
+
+.pps-preference-row {
+  display: grid;
+
+  grid-template-columns:
+    minmax(12rem, 1.05fr)
+    minmax(0, 2.35fr)
+    minmax(12rem, 1.2fr);
+
+  align-items: center;
+
+  gap: clamp(.75rem, 1.5vw, 1.5rem);
+
+  padding: 1rem 0;
+
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pps-preference-row:first-child {
+  padding-top: 0;
+}
+
+.pps-preference-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.pps-preference-heading {
+  display: flex;
+  align-items: center;
+
+  gap: 1rem;
+
+  min-width: 0;
+}
+
+.pps-preference-icon {
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.pps-preference-heading h3 {
+  font-size: .98rem;
+  font-weight: 800;
+
+  line-height: 1.25;
+}
+
+/* ============================================================
+   OPTION BUTTONS
+   ============================================================ */
+
+.pps-preference-options {
+  display: flex;
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: .65rem;
+
+  min-width: 0;
+}
+
+.pps-option {
+  position: relative;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+
+  gap: .7rem;
+
+  min-height: 2.8rem;
+
+  padding: .55rem 1rem;
+
+  border: 1px solid #cbd8ed;
+  border-radius: .75rem;
+
+  background: var(--card-bg);
+  color: var(--text-color);
+
+  box-shadow:
+    0 .2rem .4rem rgba(10, 45, 90, .05);
+
+  font-size: .88rem;
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    border-color .15s,
+    background-color .15s;
+}
+
+.pps-option:hover {
+  border-color: #0868ef;
+}
+
+.pps-option-selected {
+  background: #e7f1ff;
+  border-color: #0868ef;
+
+  color: #064bb0;
+}
+
+/* Hide native radio visually while preserving
+   keyboard accessibility. */
+
+.pps-option input {
+  position: absolute;
+
+  width: 1px;
+  height: 1px;
+
+  opacity: 0;
+}
+
+.pps-option:focus-within {
+  outline: 3px solid rgba(8, 104, 239, .2);
+  outline-offset: 2px;
+}
+
+.pps-option-radio {
+  display: inline-block;
+
+  flex-shrink: 0;
+
+  width: 1.1rem;
+  height: 1.1rem;
+
+  border: 2px solid #a7b8d1;
+  border-radius: 50%;
+
+  background: var(--card-bg);
+}
+
+.pps-option-selected .pps-option-radio {
+  border: .32rem solid #0868ef;
+  background: white;
+}
+
+.pps-option-label {
+  white-space: nowrap;
+}
+
+/* ============================================================
+   LIVE PREVIEWS
+   ============================================================ */
+
+.pps-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+
+  min-width: 0;
+  min-height: 3.75rem;
+
+  gap: .15rem;
+
+  padding: .55rem 1rem;
+
+  border: 1px solid #c5d5eb;
+  border-radius: .8rem;
+
+  background:
+    linear-gradient(
+      135deg,
+      #f8fbff,
+      #edf4fd
+    );
+}
+
+.pps-preview span {
+  color: #52698d;
+
+  font-size: .75rem;
+}
+
+.pps-preview strong {
+  color: #0b1a3c;
+
+  font-size: clamp(.9rem, 1.1vw, 1.1rem);
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+}
+
+/* ============================================================
+   SHARED BUTTONS
+   ============================================================ */
+
+.pps-button-primary,
+.pps-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: .65rem;
+
+  min-height: 2.7rem;
+
+  padding: .65rem 1.3rem;
+
+  border-radius: .75rem;
+
+  font-size: .88rem;
+  font-weight: 750;
+
+  text-align: center;
+
+  cursor: pointer;
+
+  transition:
+    background-color .15s,
+    border-color .15s;
+}
+
+.pps-button-primary {
+  background: #0868ef;
+
+  border: 1px solid #0868ef;
+
+  color: white;
+}
+
+.pps-button-primary:hover {
+  background: #0055cd;
+}
+
+.pps-button-secondary {
+  background: var(--card-bg);
+
+  border: 1px solid #c2d2ea;
+
+  color: var(--text-color);
+}
+
+.pps-button-secondary:hover {
+  background: var(--selected-bg);
+}
+
+.pps-button-primary:disabled,
+.pps-button-secondary:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* ============================================================
+   SAVE ACTION BAR
+   ============================================================ */
+
+.pps-save-bar {
+  position: sticky;
+  bottom: 1rem;
+
+  z-index: 20;
+
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+
+  flex-wrap: wrap;
+
+  gap: .85rem;
+
+  width: 100%;
+
+  margin-top: 1.5rem;
+
+  padding: .8rem 1rem;
+
+  background: var(--card-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  box-shadow:
+    0 .4rem 1.5rem rgba(12, 44, 91, .13);
+}
+
+/* ============================================================
+   OTHER SETTINGS TABS
+   ============================================================ */
+
+.pps-link-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+
+  gap: 1.25rem;
+
+  padding: .35rem 0;
+}
+
+.pps-link-content p {
+  font-size: .92rem;
+  line-height: 1.6;
+
+  color: var(--text-color);
+}
+
+.pps-section-description {
+  margin: 1.25rem 0;
+
+  font-size: .88rem;
+  line-height: 1.6;
+
+  color: var(--text-color);
+}
+
+.pps-billing-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: 1rem;
+}
+
+.pps-info-box {
+  display: flex;
+  flex-direction: column;
+
+  gap: .4rem;
+
+  padding: 1.2rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .85rem;
+
+  background: var(--selected-bg);
+}
+
+.pps-info-box span {
+  font-size: .83rem;
+  opacity: .75;
+}
+
+.pps-info-box strong {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+/* ============================================================
+   ACCOUNT SUMMARY
+   ============================================================ */
+
+.pps-account-summary {
+  display: flex;
+  align-items: center;
+
+  gap: 1rem;
+
+  margin-bottom: 1.25rem;
+
+  padding: 1rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .85rem;
+
+  background: var(--selected-bg);
+}
+
+.pps-account-icon {
+  display: grid;
+  place-items: center;
+
+  flex-shrink: 0;
+
+  width: 3.25rem;
+  height: 3.25rem;
+
+  border-radius: 50%;
+
+  background: #dcecff;
+  color: #0868ef;
+}
+
+.pps-account-summary > div:last-child {
+  display: flex;
+  flex-direction: column;
+
+  gap: .2rem;
+}
+
+.pps-account-summary span {
+  font-size: .78rem;
+  opacity: .75;
+}
+
+.pps-account-summary strong {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* ============================================================
+   TUTORIAL SETTINGS
+   ============================================================ */
+
+.pps-tutorial-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+
+  border-top: 1px solid var(--border-color);
+}
+
+.pps-subsection-heading {
+  display: flex;
+  align-items: center;
+
+  gap: 1rem;
+
+  margin-bottom: 1.5rem;
+}
+
+.pps-subsection-heading h3 {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.pps-subsection-heading p {
+  margin-top: .2rem;
+
+  font-size: .83rem;
+  opacity: .7;
+}
+
+.pps-tutorial-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 1rem;
+
+  padding: 1rem;
+
+  background: var(--selected-bg);
+
+  border: 1px solid var(--border-color);
+  border-radius: .8rem;
+}
+
+.pps-tutorial-toggle strong {
+  font-size: .9rem;
+}
+
+.pps-tutorial-toggle p {
+  margin-top: .2rem;
+
+  font-size: .8rem;
+  opacity: .75;
+}
+
+.pps-toggle {
+  position: relative;
+
+  flex-shrink: 0;
+
+  width: 3.2rem;
+  height: 1.8rem;
+
+  padding: .2rem;
+
+  border-radius: 2rem;
+
+  background: #cbd5e1;
+
+  cursor: pointer;
+
+  transition: background .2s;
+}
+
+.pps-toggle-on {
+  background: #0868ef;
+}
+
+.pps-toggle-thumb {
+  position: absolute;
+
+  top: .2rem;
+  left: .2rem;
+
+  width: 1.4rem;
+  height: 1.4rem;
+
+  border-radius: 50%;
+
+  background: white;
+
+  box-shadow:
+    0 .1rem .3rem rgba(0, 0, 0, .15);
+
+  transition: transform .2s;
+}
+
+.pps-toggle-on .pps-toggle-thumb {
+  transform: translateX(1.4rem);
+}
+
+.pps-tutorial-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: .75rem;
+
+  margin-top: 1.25rem;
+}
+
+/* ============================================================
+   RESET CONFIRMATION MODAL
+   ============================================================ */
+
+.pps-modal-overlay {
+  position: fixed;
+  inset: 0;
+
+  z-index: 300;
+
+  display: grid;
+  place-items: center;
+
+  padding: 1rem;
+
+  background: rgba(10, 24, 48, .5);
+
+  backdrop-filter: blur(4px);
+}
+
+.pps-modal {
+  width: min(100%, 28rem);
+
+  padding: 1.5rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+
+  background: var(--card-bg);
+  color: var(--text-color);
+
+  box-shadow:
+    0 1rem 3rem rgba(0, 0, 0, .2);
+}
+
+.pps-modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 1rem;
+}
+
+.pps-modal-heading h2 {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.pps-modal-heading button {
+  display: grid;
+  place-items: center;
+
+  width: 2rem;
+  height: 2rem;
+}
+
+.pps-modal > p {
+  margin: 1rem 0 1.5rem;
+
+  font-size: .9rem;
+  line-height: 1.6;
+}
+
+.pps-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+/* ============================================================
+   TOAST NOTIFICATIONS
+   ============================================================ */
+
+.pps-toast {
+  position: fixed;
+
+  bottom: 1.5rem;
+  right: 1.5rem;
+
+  z-index: 350;
+
+  display: flex;
+  align-items: center;
+
+  gap: .65rem;
+
+  max-width: min(90vw, 25rem);
+
+  padding: .9rem 1.2rem;
+
+  border: 1px solid var(--border-color);
+  border-radius: .85rem;
+
+  background: var(--card-bg);
+
+  box-shadow:
+    0 .6rem 2rem rgba(15, 45, 85, .15);
+
+  font-size: .85rem;
+  font-weight: 750;
+}
+
+.pps-toast-success {
+  color: #16803c;
+}
+
+.pps-toast-error {
+  color: #dc2626;
+}
+
+/* ============================================================
+   DARK THEME
+   ============================================================ */
+
+.dashboard-root[data-theme="dark"] .pps-hero {
+  background:
+    linear-gradient(
+      110deg,
+      var(--bg-color) 0%,
+      #19334f 65%,
+      #225389 100%
+    );
+}
+
+.dashboard-root[data-theme="dark"] .pps-hero h1 {
+  color: #f0f6ff;
+}
+
+.dashboard-root[data-theme="dark"] .pps-hero-description {
+  color: #c7dcf7;
+}
+
+.dashboard-root[data-theme="dark"] .pps-option-selected {
+  background: #16395f;
+  color: #d4e9ff;
+}
+
+.dashboard-root[data-theme="dark"] .pps-preview {
+  background: #1c2d46;
+}
+
+.dashboard-root[data-theme="dark"] .pps-preview strong {
+  color: #f0f6ff;
+}
+
+.dashboard-root[data-theme="dark"] .pps-preview span {
+  color: #a9c0df;
+}
+
+/* ============================================================
+   RESPONSIVE: LAPTOP / TABLET
+   ============================================================ */
+
+@media (max-width: 1150px) {
+  .pps-tab {
+    flex: 0 0 auto;
+  }
+
+  .pps-preference-row {
+    grid-template-columns:
+      minmax(10rem, .85fr)
+      minmax(0, 1.5fr);
+  }
+
+  .pps-preview {
+    grid-column: 2;
+  }
+}
+
+/* ============================================================
+   RESPONSIVE: SMALL TABLET
+   ============================================================ */
+
+@media (max-width: 800px) {
+  .pps-preference-row {
+    grid-template-columns: 1fr;
+    gap: .85rem;
+  }
+
+  .pps-preview {
+    grid-column: 1;
+  }
+
+  .pps-preference-options {
+    width: 100%;
+  }
+
+  .pps-option {
+    flex: 1 1 auto;
+  }
+}
+
+/* ============================================================
+   RESPONSIVE: MOBILE
+   ============================================================ */
+
+@media (max-width: 600px) {
+  .pps-hero {
+    padding: 1.25rem;
+  }
+
+  .pps-card-header {
+    gap: .85rem;
+    padding: 1rem;
+  }
+
+  .pps-card-body {
+    padding: 1rem;
+  }
+
+  .pps-card-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .pps-preference-icon {
+    width: 2.8rem;
+    height: 2.8rem;
+  }
+
+  .pps-preference-heading {
+    gap: .75rem;
+  }
+
+  .pps-preference-options {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pps-option {
+    width: 100%;
+  }
+
+  .pps-save-bar {
+    bottom: .5rem;
+    justify-content: stretch;
+  }
+
+  .pps-save-bar button {
+    width: 100%;
+  }
+
+  .pps-billing-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pps-tutorial-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pps-tutorial-actions button {
+    width: 100%;
+  }
+
+  .pps-toast {
+    left: 1rem;
+    right: 1rem;
+    bottom: 1rem;
+  }
+}

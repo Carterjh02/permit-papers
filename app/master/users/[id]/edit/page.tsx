@@ -1,156 +1,112 @@
 "use server";
 
-import { prisma } from "@/lib/prisma";
-import { redirect, notFound } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { getServerSession } from "next-auth";
 import bcrypt from "bcryptjs";
+import { ArrowLeft, Save, Trash2, UserRound } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { MasterEditUserPasswords, MasterConfirmDeleteButton } from "../../MasterUserFields";
+import "../../master-users.css";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function MasterEditUserPage({
-  params: paramsPromise,
-}: PageProps) {
-  const params = await paramsPromise;
-
+export default async function MasterEditUserPage({ params }: PageProps) {
+  const { id } = await params;
   const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
+  if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
   const user = await prisma.user.findUnique({
-    where: { id: params.id },
+    where: { id },
     include: { company: true },
   });
-
   if (!user) notFound();
-
-  // Explicit local type instead of Prisma model types
-  const typedUser: {
-    id: string;
-    username: string;
-    email: string | null;
-    passwordHash?: string;
-    company: {
-      id: string;
-      name: string;
-      email: string | null;
-      phone: string | null;
-      companyCode: string;
-      createdAt: Date;
-    } | null;
-  } = user;
 
   async function updateUser(formData: FormData) {
     "use server";
-
     const currentSession = await getServerSession(authOptions);
-    if (!currentSession || currentSession.user.role !== "master") {
+    if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }
-
-    const username = (formData.get("username") as string)?.trim();
-    const email = (formData.get("email") as string)?.trim() || null;
-    const password = (formData.get("password") as string) || "";
-
+    const username = String(formData.get("username") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim() || null;
+    const password = String(formData.get("password") ?? "");
+    const confirmPassword = String(formData.get("confirmPassword") ?? "");
     if (!username) throw new Error("Username is required.");
+    if (password && password.length < 6) throw new Error("New password must have at least 6 characters.");
+    if (password !== confirmPassword) throw new Error("Passwords do not match.");
 
-    const updateData: {
-      username: string;
-      email: string | null;
-      passwordHash?: string;
-    } = {
-      username,
-      email,
-    };
+    const data: { username: string; email: string | null; passwordHash?: string } = { username, email };
+    if (password) data.passwordHash = await bcrypt.hash(password, 10);
 
-    if (password.trim().length > 0) {
-      updateData.passwordHash = await bcrypt.hash(password, 10);
-    }
-
-    await prisma.user.update({
-      where: { id: typedUser.id },
-      data: updateData,
-    });
-
+    await prisma.user.update({ where: { id }, data });
     redirect("/master/users");
   }
 
   async function deleteUser() {
     "use server";
-
     const currentSession = await getServerSession(authOptions);
-    if (!currentSession || currentSession.user.role !== "master") {
+    if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }
-
-    await prisma.user.delete({
-      where: { id: typedUser.id },
-    });
-
+    if (currentSession.user.id === id) {
+      throw new Error("You cannot delete your own master account.");
+    }
+    await prisma.user.delete({ where: { id } });
     redirect("/master/users");
   }
 
   return (
-    <div className="page-container space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Edit User</h1>
-        <Link href="/master/users" className="btn btn-secondary">
-          Back to Users
-        </Link>
+    <div className="mu-page">
+      <section className="master-hero mu-page-hero">
+        <div className="master-hero-content">
+          <p className="master-eyebrow">Users</p>
+          <h1>Edit User</h1>
+          <p>Update user details, email, and password.</p>
+          <span className="master-hero-underline" aria-hidden="true" />
+        </div>
+        <Link href="/master/users" className="mu-outline mu-hero-action"><ArrowLeft size={19} /> Back to Users</Link>
+      </section>
+
+      <div className="mu-content mu-edit-content">
+        <form action={updateUser} className="mu-card mu-edit-card">
+          <div className="mu-card-heading">
+            <span className="mu-card-icon"><UserRound size={29} /></span>
+            <div><h2>User Information</h2><p>Update account details for this user.</p></div>
+          </div>
+          <div className="mu-card-body mu-field-stack">
+            <div className="mu-field">
+              <label htmlFor="mu-edit-username">Username <span className="mu-required">*</span></label>
+              <input id="mu-edit-username" name="username" className="mu-input" defaultValue={user.username} required maxLength={100} />
+            </div>
+            <div className="mu-field">
+              <label htmlFor="mu-edit-email">Email</label>
+              <input id="mu-edit-email" type="email" name="email" className="mu-input" defaultValue={user.email ?? ""} />
+            </div>
+            <MasterEditUserPasswords />
+            <div className="mu-field">
+              <label htmlFor="mu-edit-role">Role</label>
+              <input id="mu-edit-role" className="mu-input" value={user.role} disabled readOnly />
+            </div>
+            <div className="mu-field">
+              <label htmlFor="mu-edit-company">Company</label>
+              <input id="mu-edit-company" className="mu-input" value={user.company?.name ?? "No company"} disabled readOnly />
+            </div>
+            <div className="mu-edit-actions">
+              <button type="submit" className="mu-primary"><Save size={19} /> Save Changes</button>
+            </div>
+          </div>
+        </form>
+
+        <form action={deleteUser} className="mu-delete-form">
+          <Trash2 size={19} aria-hidden="true" />
+          <MasterConfirmDeleteButton username={user.username} />
+        </form>
       </div>
-
-      <form action={updateUser} className="card p-6 space-y-4 max-w-xl">
-        <div>
-          <label className="block text-sm font-medium">Username</label>
-          <input
-            name="username"
-            className="input"
-            defaultValue={typedUser.username}
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">Email</label>
-          <input
-            name="email"
-            type="email"
-            className="input"
-            defaultValue={typedUser.email ?? ""}
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">
-            New Password (leave blank to keep current)
-          </label>
-          <input name="password" type="password" className="input" />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium">Company</label>
-          <input
-            className="input bg-[var(--input-bg)] cursor-not-allowed"
-            value={typedUser.company?.name ?? "— No company —"}
-            disabled
-          />
-        </div>
-
-        <div className="flex items-center justify-between pt-4">
-          <button type="submit" className="btn btn-primary">
-            Save Changes
-          </button>
-        </div>
-      </form>
-
-      <form action={deleteUser} className="max-w-xl mt-2">
-        <button type="submit" className="btn btn-danger">
-          Delete User
-        </button>
-      </form>
     </div>
   );
 }

@@ -54,30 +54,117 @@ export async function POST(req: Request) {
   });
 
   // -----------------------------
-  // 4. Handle logo upload (if provided)
+  // 4. Handle logo upload
   // -----------------------------
-  let logoUrl = undefined;
-
+  
+  let logoUrl: string | undefined;
+  
   if (body.logo) {
-    // Convert base64 → File-like Blob
-    const buffer = Buffer.from(body.logo.data, "base64");
-    const blob = new Blob([buffer], { type: body.logo.type });
-
-    const companyCode = body.companyCode ?? "company";
-
-    const logoPath = `${companyCode}/logos/logo.png`;
-
-    await supabaseServer.storage
-      .from("companies")
-      .upload(logoPath, blob, { upsert: true });
-
-    const { data: signed } = await supabaseServer.storage
-      .from("companies")
-      .createSignedUrl(logoPath, 60 * 60 * 24 * 365);
-
-    if (signed?.signedUrl) {
-      logoUrl = signed.signedUrl;
+    const logo = body.logo as {
+      data?: unknown;
+      type?: unknown;
+    };
+  
+    const allowedTypes: Record<string, string> = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+    };
+  
+    if (
+      typeof logo.data !== "string" ||
+      typeof logo.type !== "string" ||
+      !allowedTypes[logo.type]
+    ) {
+      return NextResponse.json(
+        { error: "Invalid logo upload." },
+        { status: 400 }
+      );
     }
+  
+    const buffer = Buffer.from(
+      logo.data,
+      "base64"
+    );
+  
+    if (
+      buffer.length === 0 ||
+      buffer.length > 3 * 1024 * 1024
+    ) {
+      return NextResponse.json(
+        { error: "Logo must be 3 MB or smaller." },
+        { status: 400 }
+      );
+    }
+  
+    // Read the company code from the database rather
+    // than trusting a path supplied by the browser.
+  
+    const company = await prisma.company.findUnique({
+      where: {
+        id: companyId as string,
+      },
+      select: {
+        companyCode: true,
+      },
+    });
+  
+    if (!company) {
+      return NextResponse.json(
+        { error: "Company not found." },
+        { status: 404 }
+      );
+    }
+  
+    const extension = allowedTypes[logo.type];
+  
+    const logoPath =
+      `${company.companyCode}/logos/logo.${extension}`;
+  
+    const blob = new Blob(
+      [new Uint8Array(buffer)],
+      { type: logo.type }
+    );
+  
+    const { error: uploadError } =
+      await supabaseServer.storage
+        .from("companies")
+        .upload(logoPath, blob, {
+          upsert: true,
+          contentType: logo.type,
+        });
+  
+    if (uploadError) {
+      console.error(
+        "Company logo upload failed:",
+        uploadError
+      );
+  
+      return NextResponse.json(
+        { error: "Company logo upload failed." },
+        { status: 500 }
+      );
+    }
+  
+    const { data: signed, error: signedError } =
+      await supabaseServer.storage
+        .from("companies")
+        .createSignedUrl(
+          logoPath,
+          60 * 60 * 24 * 365
+        );
+  
+    if (signedError || !signed?.signedUrl) {
+      return NextResponse.json(
+        {
+          error:
+            "Logo uploaded, but its preview URL could not be generated.",
+        },
+        { status: 500 }
+      );
+    }
+  
+    logoUrl = signed.signedUrl;
   }
 
   // -----------------------------

@@ -2,270 +2,222 @@
 
 import { useState } from "react";
 
-interface FullFormData {
-  name: string;
-  email: string;
-  phone: string;
-  website: string;
+// ============================================================
+// CONTRACTOR CONFIGURATION
+// ============================================================
 
-  addressStreet: string;
-  addressCity: string;
-  addressState: string;
-  addressZip: string;
+export const CONTRACTOR_TABS = [
+  {
+    id: "windowdoor",
+    label: "Window / Door Contractor",
+    fields: [
+      {
+        key: "licenseNumber",
+        label: "License Number",
+        multiline: false,
+      },
+      {
+        key: "qualifierName",
+        label: "Qualifier Name",
+        multiline: false,
+      },
+      {
+        key: "descOfImprov",
+        label: "Description of Improvement",
+        multiline: true,
+      },
+    ],
+  },
+  {
+    id: "roofing",
+    label: "Roofing Contractor",
+    fields: [
+      {
+        key: "roofingLicenseNumber",
+        label: "License Number",
+        multiline: false,
+      },
+      {
+        key: "roofingQualifierName",
+        label: "Qualifier Name",
+        multiline: false,
+      },
+      {
+        key: "roofingBusinessTaxReceipt",
+        label: "Business Tax Receipt",
+        multiline: false,
+      },
+      {
+        key: "roofingDescOfImprov",
+        label: "Description of Improvement",
+        multiline: true,
+      },
+    ],
+  },
+  {
+    id: "mechanical",
+    label: "Mechanical Contractor",
+    fields: [
+      {
+        key: "mechanicalLicenseNumber",
+        label: "License Number",
+        multiline: false,
+      },
+      {
+        key: "mechanicalQualifierName",
+        label: "Qualifier Name",
+        multiline: false,
+      },
+      {
+        key: "mechanicalDescOfImprov",
+        label: "Description of Improvement",
+        multiline: true,
+      },
+    ],
+  },
+  {
+    id: "electric",
+    label: "Electrical Contractor",
+    fields: [
+      {
+        key: "electricLicenseNumber",
+        label: "License Number",
+        multiline: false,
+      },
+      {
+        key: "electricQualifierName",
+        label: "Qualifier Name",
+        multiline: false,
+      },
+      {
+        key: "electricDescOfImprov",
+        label: "Description of Improvement",
+        multiline: true,
+      },
+    ],
+  },
+] as const;
 
-  licenseNumber: string;
-  qualifierName: string;
-  descOfImprov: string;
-  businessTaxReceipt: string;
+export type ContractorTabId =
+  (typeof CONTRACTOR_TABS)[number]["id"];
 
-  roofingLicenseNumber: string;
-  roofingQualifierName: string;
-  roofingDescOfImprov: string;
-  roofingBusinessTaxReceipt: string;
+export type ContractorField =
+  (typeof CONTRACTOR_TABS)[number]["fields"][number]["key"];
 
-  mechanicalLicenseNumber: string;
-  mechanicalQualifierName: string;
-  mechanicalDescOfImprov: string;
+export type ContractorValues =
+  Record<ContractorField, string>;
 
-  electricLicenseNumber: string;
-  electricQualifierName: string;
-  electricDescOfImprov: string;
-
-  companyContactName: string;
-  companyContactPhone: string;
-  companyContactEmail: string;
-
-  logo: File | null;
-}
+// ============================================================
+// COMPONENT
+// ============================================================
 
 interface ContractorTabsProps {
-  formData: FullFormData;
-  setFormData: React.Dispatch<React.SetStateAction<FullFormData>>;
+  formData: ContractorValues;
+
+  onChange: (
+    field: ContractorField,
+    value: string
+  ) => void;
 }
 
-export default function ContractorTabs({ formData, setFormData }: ContractorTabsProps) {
-  const tabs = [
-    { id: "windowdoor", label: "Window / Door Contractor" },
-    { id: "roofing", label: "Roofing Contractor" },
-    { id: "mechanical", label: "Mechanical Contractor" },
-    { id: "electric", label: "Electrical Contractor" },
-  ];
+export default function ContractorTabs({
+  formData,
+  onChange,
+}: ContractorTabsProps) {
+  const [activeTab, setActiveTab] =
+    useState<ContractorTabId>("windowdoor");
 
-  const [activeTab, setActiveTab] = useState("windowdoor");
+  const currentTab =
+    CONTRACTOR_TABS.find(
+      (tab) => tab.id === activeTab
+    ) ?? CONTRACTOR_TABS[0];
 
   return (
-    <div className="space-y-[var(--section-gap)]">
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-[var(--block-gap)] border-b border-[var(--border-color)] pb-[var(--section-gap)]">
-        {tabs.map((tab) => (
+    <div>
+
+      {/* TAB NAVIGATION */}
+
+      <div
+        role="tablist"
+        aria-label="Contractor categories"
+        className="ppc-contractor-tabs"
+      >
+        {CONTRACTOR_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-md text-sm-d-d font-medium ${
+            className={
               activeTab === tab.id
-                ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]"
-                : "bg-[var(--btn-secondary-bg)] hover:bg-[var(--btn-secondary-hover)]"
-            }`}
+                ? "ppc-contractor-tab ppc-contractor-tab-active"
+                : "ppc-contractor-tab"
+            }
           >
             {tab.label}
           </button>
         ))}
       </div>
 
-      {/* Content */}
-      <div className="space-y-[var(--block-gap)]">
-        {activeTab === "windowdoor" && (
-          <>
-            <Input
-              label="License Number"
-              name="licenseNumber"
-              value={formData.licenseNumber}
-              onChange={(e) =>
-                setFormData({ ...formData, licenseNumber: e.target.value })
-              }
-            />
+      {/* ACTIVE TAB CONTENT */}
 
-            <Input
-              label="Qualifier Name"
-              name="qualifierName"
-              value={formData.qualifierName}
-              onChange={(e) =>
-                setFormData({ ...formData, qualifierName: e.target.value })
-              }
-            />
+      <div
+        role="tabpanel"
+        className="ppc-contractor-content"
+      >
+        {currentTab.fields.map((field) => {
+          const value = formData[field.key];
 
-            <Textarea
-              label="Description of Improvement"
-              name="descOfImprov"
-              value={formData.descOfImprov}
-              onChange={(e) =>
-                setFormData({ ...formData, descOfImprov: e.target.value })
+          return (
+            <div
+              key={field.key}
+              className={
+                field.multiline
+                  ? "ppc-form-field ppc-field-full"
+                  : "ppc-form-field"
               }
-            />
-          </>
-        )}
+            >
+              <label htmlFor={`contractor-${field.key}`}>
+                {field.label}
+              </label>
 
-        {activeTab === "roofing" && (
-          <>
-            <Input
-              label="Roofing License Number"
-              name="roofingLicenseNumber"
-              value={formData.roofingLicenseNumber}
-              onChange={(e) =>
-                setFormData({ ...formData, roofingLicenseNumber: e.target.value })
-              }
-            />
-
-            <Input
-              label="Roofing Qualifier Name"
-              name="roofingQualifierName"
-              value={formData.roofingQualifierName}
-              onChange={(e) =>
-                setFormData({ ...formData, roofingQualifierName: e.target.value })
-              }
-            />
-
-            <Textarea
-              label="Roofing Description of Improvement"
-              name="roofingDescOfImprov"
-              value={formData.roofingDescOfImprov}
-              onChange={(e) =>
-                setFormData({ ...formData, roofingDescOfImprov: e.target.value })
-              }
-            />
-          </>
-        )}
-
-        {activeTab === "mechanical" && (
-          <>
-            <Input
-              label="Mechanical License Number"
-              name="mechanicalLicenseNumber"
-              value={formData.mechanicalLicenseNumber}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  mechanicalLicenseNumber: e.target.value,
-                })
-              }
-            />
-            <Input
-              label="Mechanical Qualifier Name"
-              name="mechanicalQualifierName"
-              value={formData.mechanicalQualifierName}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  mechanicalQualifierName: e.target.value,
-                })
-              }
-            />
-            <Textarea
-              label="Mechanical Description of Improvement"
-              name="mechanicalDescOfImprov"
-              value={formData.mechanicalDescOfImprov}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  mechanicalDescOfImprov: e.target.value,
-                })
-              }
-            />
-          </>
-        )}
-
-        {activeTab === "electric" && (
-          <>
-            <Input
-              label="Electrical License Number"
-              name="electricLicenseNumber"
-              value={formData.electricLicenseNumber}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  electricLicenseNumber: e.target.value,
-                })
-              }
-            />
-            <Input
-              label="Electrical Qualifier Name"
-              name="electricQualifierName"
-              value={formData.electricQualifierName}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  electricQualifierName: e.target.value,
-                })
-              }
-            />
-            <Textarea
-              label="Electrical Description of Improvement"
-              name="electricDescOfImprov"
-              value={formData.electricDescOfImprov}
-              onChange={(e) =>
-                setFormData({
-                  ...formData,
-                  electricDescOfImprov: e.target.value,
-                })
-              }
-            />
-          </>
-        )}
+              {field.multiline ? (
+                <textarea
+                  id={`contractor-${field.key}`}
+                  name={field.key}
+                  value={value}
+                  rows={2}
+                  onChange={(event) =>
+                    onChange(
+                      field.key,
+                      event.target.value
+                    )
+                  }
+                  className="ppc-input ppc-textarea"
+                  placeholder="Enter description of improvement"
+                />
+              ) : (
+                <input
+                  id={`contractor-${field.key}`}
+                  name={field.key}
+                  type="text"
+                  value={value}
+                  onChange={(event) =>
+                    onChange(
+                      field.key,
+                      event.target.value
+                    )
+                  }
+                  className="ppc-input"
+                  placeholder={`Enter ${field.label.toLowerCase()}`}
+                />
+              )}
+            </div>
+          );
+        })}
       </div>
-    </div>
-  );
-}
 
-function Input({
-  label,
-  name,
-  value,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-}) {
-  return (
-    <div>
-      <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-        {label}
-      </label>
-      <input
-        name={name}
-        value={value}
-        onChange={onChange}
-        className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-      />
-    </div>
-  );
-}
-
-function Textarea({
-  label,
-  name,
-  value,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
-}) {
-  return (
-    <div>
-      <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-        {label}
-      </label>
-      <textarea
-        name={name}
-        value={value}
-        onChange={onChange}
-        className="input bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-color)]"
-        rows={4}
-      />
     </div>
   );
 }

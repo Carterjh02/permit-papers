@@ -1,155 +1,324 @@
-"use server";
-
 import { prisma } from "@/lib/prisma";
+
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import Image from "next/image";
+
+import {
+  Building2,
+  MapPin,
+  Users,
+  HardHat,
+  ImageIcon,
+  FileText,
+  CalendarDays,
+} from "lucide-react";
+
 import ContractorTabsView from "./ContractorTabsView";
+
+import {
+  CompanyHero,
+  CompanyCard,
+  CompanyValue,
+} from "./CompanyUI";
+
+// ============================================================
+// PAGE
+// ============================================================
 
 export default async function CompanyInfoPage() {
   const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
 
-  const user = session.user;
-  const companyId =
-    user.role === "master" ? user.activeCompanyId : user.companyId;
-
-  if (!companyId) {
-    return <div className="p-10">No active company selected.</div>;
+  if (!session?.user) {
+    redirect("/login");
   }
 
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      website: true,
-  
-      address: true,
-      addressStreet: true,
-      addressCity: true,
-      addressState: true,
-      addressZip: true,
-  
-      // Window / Door Contractor
-      licenseNumber: true,
-      qualifierName: true,
-      descOfImprov: true,
-      businessTaxReceipt: true,
-  
-      // Roofing Contractor
-      roofingLicenseNumber: true,
-      roofingQualifierName: true,
-      roofingDescOfImprov: true,
-      roofingBusinessTaxReceipt: true,
+  const user = session.user;
 
-      // Mechanical Contractor
-      mechanicalLicenseNumber: true,
-      mechanicalQualifierName: true,
-      mechanicalDescOfImprov: true,
-    
-      // Electrical Contractor
-      electricLicenseNumber: true,
-      electricQualifierName: true,
-      electricDescOfImprov: true,
-    
-      // Company Contact
-      companyContactName: true,
-      companyContactPhone: true,
-      companyContactEmail: true,
-  
-      logoUrl: true,
-      companyCode: true,
-      createdAt: true,
-      updatedAt: true,
+  const companyId =
+    user.role === "master"
+      ? user.activeCompanyId
+      : user.companyId;
+
+  if (!companyId) {
+    return (
+      <div className="p-8">
+        No active company selected.
+      </div>
+    );
+  }
+
+  // ==========================================================
+  // COMPANY RECORD
+  // ==========================================================
+
+  const company = await prisma.company.findUnique({
+    where: {
+      id: companyId,
     },
   });
 
   if (!company) {
-    return <div className="p-10">Company not found.</div>;
+    return (
+      <div className="p-8">
+        Company not found.
+      </div>
+    );
   }
 
+  const canEdit =
+    user.role === "admin" ||
+    user.role === "master";
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
+
   return (
-    <div className="page-container space-y-[var(--section-gap)]">
-  
-      <h1 className="text-2xl-d font-bold" id="company-info-overview">Company Information</h1>
+    <div className="ppc">
 
-      {/* Company Info */}
-      <Section title="Company Info">
-        <Info label="Company Name" value={company.name} />
-        <Info label="Company Code" value={company.companyCode} />
-        <Info label="Business Tax Receipt" value={company.businessTaxReceipt} />
-        <Info label="Email" value={company.email} />
-        <Info label="Phone" value={company.phone} />
-        <Info label="Website" value={company.website} />
-      </Section>
-  
-      {/* Address Info */}
-      <Section title="Address Info">
-        <Info label="Street" value={company.addressStreet} />
-        <Info label="City" value={company.addressCity} />
-        <Info label="State" value={company.addressState} />
-        <Info label="Zip" value={company.addressZip} />
-      </Section>
+      <CompanyHero canEdit={canEdit} />
 
-      <Section title="Company Contact">
-        <Info label="Contact Name" value={company.companyContactName} />
-        <Info label="Contact Phone" value={company.companyContactPhone} />
-        <Info label="Contact Email" value={company.companyContactEmail} />
-      </Section>
-  
-      {/* Contractor Info (Tabbed View) */}
-      <Section title="Contractor Info">
-        <ContractorTabsView company={company} />
-      </Section>
+      <div className="ppc-page-grid">
 
-  
-      {/* Metadata */}
-      <Section title="Record Details">
-        <div className="grid grid-cols-2 gap-[var(--block-gap)]">
-          <Info label="Created At" value={company.createdAt.toLocaleDateString()} />
-          <Info label="Updated At" value={company.updatedAt.toLocaleDateString()} />
+        {/* LEFT COLUMN */}
+
+        <div className="ppc-main-column">
+
+          <CompanyCard
+            title="Company Info"
+            icon={Building2}
+            id="company-info-overview"
+          >
+
+            <div className="ppc-fields-grid">
+
+              <CompanyValue
+                label="Company Name"
+                value={company.name}
+                className="ppc-field-full"
+              />
+
+              <CompanyValue
+                label="Company Code"
+                value={company.companyCode}
+              />
+
+              <CompanyValue
+                label="Business Tax Receipt"
+                value={company.businessTaxReceipt}
+              />
+
+              <CompanyValue
+                label="Email"
+                value={company.email}
+              />
+
+              <CompanyValue
+                label="Phone"
+                value={company.phone}
+              />
+
+              <CompanyValue
+                label="Website"
+                value={company.website}
+                className="ppc-field-full"
+              />
+
+            </div>
+
+          </CompanyCard>
+
+          {/* ADDRESS */}
+
+          <CompanyCard
+            title="Address Info"
+            icon={MapPin}
+          >
+
+            <div className="ppc-fields-grid">
+
+              <CompanyValue
+                label="Street Address"
+                value={
+                  company.addressStreet ||
+                  company.address
+                }
+                className="ppc-field-full"
+              />
+
+              <CompanyValue
+                label="City"
+                value={company.addressCity}
+              />
+
+              <CompanyValue
+                label="State"
+                value={company.addressState}
+              />
+
+              <CompanyValue
+                label="ZIP"
+                value={company.addressZip}
+              />
+
+            </div>
+
+          </CompanyCard>
+
+          {/* COMPANY CONTACT */}
+
+          <CompanyCard
+            title="Company Contact"
+            icon={Users}
+          >
+
+            <div className="ppc-fields-grid">
+
+              <CompanyValue
+                label="Contact Name"
+                value={company.companyContactName}
+              />
+
+              <CompanyValue
+                label="Contact Phone"
+                value={company.companyContactPhone}
+              />
+
+              <CompanyValue
+                label="Contact Email"
+                value={company.companyContactEmail}
+                className="ppc-field-full"
+              />
+
+            </div>
+
+          </CompanyCard>
+
+          {/* CONTRACTOR INFORMATION */}
+
+          <CompanyCard
+            title="Contractor Info"
+            icon={HardHat}
+          >
+
+            <ContractorTabsView
+              company={company}
+            />
+
+          </CompanyCard>
+
         </div>
-      </Section>
-  
-      {(user.role === "admin" || user.role === "master") && (
-        <div className="fixed bottom-0 left-0 right-0 bg-[var(--card-bg)] border-t border-[var(--border-color)] shadow-lg p-2 flex justify-end z-50">
-          <Link href="/dashboard/company/edit" className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]" id="btn-edit-company">
-            Edit Company Info
-          </Link>
+
+        {/* RIGHT COLUMN */}
+
+        <div className="ppc-side-column">
+
+          {/* COMPANY ASSETS */}
+
+          <CompanyCard
+            title="Company Assets"
+            icon={ImageIcon}
+          >
+
+            <div className="ppc-form-field">
+
+              <span>
+                Company Logo
+              </span>
+
+              {company.logoUrl ? (
+                <div className="ppc-current-logo">
+
+                  <Image
+                    src={company.logoUrl}
+                    alt={`${company.name} logo`}
+                    width={200}
+                    height={100}
+                    unoptimized
+                    className="max-h-24 w-auto object-contain"
+                  />
+
+                </div>
+              ) : (
+                <div className="ppc-documents-empty">
+
+                  <ImageIcon size={34} />
+
+                  <p>
+                    No company logo uploaded.
+                  </p>
+
+                </div>
+              )}
+
+            </div>
+
+          </CompanyCard>
+
+          {/* COMPANY DOCUMENTS */}
+
+          <CompanyCard
+            title="Company Documents"
+            icon={FileText}
+          >
+
+            <div className="ppc-documents-empty">
+
+              <FileText size={34} />
+
+              <strong>
+                Company Documents
+              </strong>
+
+              <p>
+                Document requests and uploads
+                are not yet displayed here.
+              </p>
+
+            </div>
+
+          </CompanyCard>
+
+          {/* RECORD DETAILS */}
+
+          <CompanyCard
+            title="Record Details"
+            icon={CalendarDays}
+          >
+
+            <div className="ppc-record-details">
+
+              <div>
+                <span>
+                  Created At
+                </span>
+
+                <strong>
+                  {company.createdAt.toLocaleDateString()}
+                </strong>
+              </div>
+
+              <div>
+                <span>
+                  Updated At
+                </span>
+
+                <strong>
+                  {company.updatedAt.toLocaleDateString()}
+                </strong>
+              </div>
+
+            </div>
+
+          </CompanyCard>
+
         </div>
-      )}
-    </div>
-  );  
-}
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="p-[var(--section-gap)] space-y-[var(--block-gap)] bg-[var(--card-bg)] border border-[var(--border-color)] rounded-lg shadow-sm">
-      <h2 className="text-lg-d font-semibold text-[var(--text-color)] border-b border-[var(--border-color)] pb-2">
-        {title}
-      </h2>
-      <div className="space-y-[var(--block-gap)]">{children}</div>
-    </div>
-  );
-}
+      </div>
 
-function Info({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | null | undefined;
-}) {
-  return (
-    <div>
-      <label className="block text-sm-d font-medium text-[var(--text-color)] opacity-80">
-        {label}
-      </label>
-      <p className="text-[var(--text-color)]">{value || "—"}</p>
     </div>
   );
 }

@@ -1,17 +1,16 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { SearchBar } from "@/app/components/SearchBar";
-import { SortControls } from "@/app/components/SortControls";
-import { FilterPanel } from "@/app/components/FilterPanel";
-import { AddJobRowContent } from "@/app/components/AddJobRow";
-
-import JobActions from "./JobActions";
+import JobsTable, {
+  type JobTableRow,
+  type JobsFilters,
+  type JobsSortKey,
+} from "./JobsTable";
 
 type Role = "user" | "admin" | "master";
 
@@ -24,237 +23,360 @@ interface SessionUser {
 }
 
 interface PageProps {
-  searchParams: Promise<{
-    q?: string;
-    status?: string;
-    sort?: "createdAt" | "customerName" | "customerCity";
-    dir?: "asc" | "desc";
-    page?: string;
-  }>;
+  searchParams: Promise<
+    Record<string, string | string[] | undefined>
+  >;
 }
 
-const PAGE_SIZE = 40;
+const SORT_KEYS: JobsSortKey[] = [
+  "createdAt",
+  "jobNumber",
+  "crmNumber",
+  "status",
+  "customerName",
+  "customerPhone",
+  "customerAddress",
+  "customerCity",
+];
+
+function value(input: string | string[] | undefined) {
+  return typeof input === "string" ? input.trim() : "";
+}
+
+// ============================================================
+// DASHBOARD PAGE
+// ============================================================
 
 export default async function DashboardPage({
-  searchParams: searchParamsPromise,
+  searchParams,
 }: PageProps) {
-  const searchParams = await searchParamsPromise;
+  const params = await searchParams;
+
+  // ==========================================================
+  // AUTHENTICATION
+  // ==========================================================
 
   const session = await getServerSession(authOptions);
   const user = session?.user as SessionUser | undefined;
 
-  if (!user) redirect("/login");
-
-  const companyId =
-    user.role === "master" ? user.activeCompanyId : user.companyId;
-
-  if (!companyId) {
-    return <div className="p-[var(--section-gap)]">No active company selected.</div>;
+  if (!user) {
+    redirect("/login");
   }
 
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-  });
+  // Preserve the existing company selection logic.
 
-  const q = searchParams?.q?.trim() ?? "";
-  const status = searchParams?.status?.trim() ?? "";
-  const sort = searchParams?.sort ?? "createdAt";
-  const dir = searchParams?.dir ?? "desc";
-  const page = Math.max(1, Number(searchParams?.page ?? "1"));
+  const companyId =
+    user.role === "master"
+      ? user.activeCompanyId
+      : user.companyId;
 
-  const where: {
-    companyId: string;
-    status?: string;
-    OR?: Array<Record<string, unknown>>;
-  } = { companyId };
+  if (!companyId) {
+    return (
+      <div className="pp-jobs-card p-8">
+        No active company selected.
+      </div>
+    );
+  }
 
-  if (status) where.status = status;
+  // ==========================================================
+  // FILTERS
+  // ==========================================================
 
-  if (q.length > 0) {
+  const q = value(params.q);
+  const status = value(params.status);
+  const customer = value(params.customer);
+
+  const rangeInput = value(params.range);
+  const range = ["7", "30", "90"].includes(rangeInput)
+    ? rangeInput
+    : "";
+
+  const sortInput = value(params.sort) as JobsSortKey;
+
+  const sort: JobsSortKey = SORT_KEYS.includes(sortInput)
+    ? sortInput
+    : "createdAt";
+
+  const dir: "asc" | "desc" =
+    value(params.dir) === "asc" ? "asc" : "desc";
+
+  // Rows per page
+
+  const rows = 20;
+
+  // ==========================================================
+  // BUILD PRISMA FILTER
+  // ==========================================================
+
+  const where: Prisma.JobWhereInput = {
+    companyId,
+  };
+
+  if (status) {
+    where.status = status;
+  }
+
+  if (customer) {
+    where.customerName = customer;
+  }
+
+  // Optional date range filter
+
+  if (range) {
+    const since = new Date();
+
+    since.setDate(
+      since.getDate() - Number(range)
+    );
+
+    where.createdAt = {
+      gte: since,
+    };
+  }
+
+  // Search customer, address, phone, CRM, or local job number.
+
+  if (q) {
+    const jobNumber = /^\d+$/.test(q)
+      ? Number(q)
+      : NaN;
+
     where.OR = [
-      { customerName: { contains: q, mode: "insensitive" } },
-      { customerAddress: { contains: q, mode: "insensitive" } },
-      { customerCity: { contains: q, mode: "insensitive" } },
+      {
+        customerName: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        customerAddress: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        customerCity: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        customerPhone: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        crmNumber: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+
+      ...(Number.isSafeInteger(jobNumber)
+        ? [{ jobNumber }]
+        : []),
     ];
   }
 
-  const orderBy =
-    sort === "customerName"
-      ? { customerName: dir }
-      : sort === "customerCity"
-      ? { customerCity: dir }
-      : { createdAt: dir };
+  // ==========================================================
+  // AVAILABLE CUSTOMER AND STATUS FILTER OPTIONS
+  // ==========================================================
 
-  const [jobs, total] = await Promise.all([
-    prisma.job.findMany({
+  const [
+    total,
+    customerRecords,
+    statusRecords,
+  ] = await Promise.all([
+    prisma.job.count({
       where,
-      orderBy,
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
     }),
-    prisma.job.count({ where }),
+
+    prisma.job.findMany({
+      where: {
+        companyId,
+        customerName: {
+          not: null,
+        },
+      },
+      select: {
+        customerName: true,
+      },
+      distinct: ["customerName"],
+      orderBy: {
+        customerName: "asc",
+      },
+    }),
+
+    prisma.job.findMany({
+      where: {
+        companyId,
+        status: {
+          not: null,
+        },
+      },
+      select: {
+        status: true,
+      },
+      distinct: ["status"],
+      orderBy: {
+        status: "asc",
+      },
+    }),
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // ==========================================================
+  // PAGINATION
+  // ==========================================================
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / rows)
+  );
+
+  const requestedPage =
+    Number.parseInt(value(params.page), 10) || 1;
+
+  const page = Math.max(
+    1,
+    Math.min(requestedPage, totalPages)
+  );
+
+  // ==========================================================
+  // GET JOBS
+  // ==========================================================
+
+  const jobs = await prisma.job.findMany({
+    where,
+
+    orderBy: [
+      {
+        [sort]: dir,
+      } as Prisma.JobOrderByWithRelationInput,
+      {
+        id: "desc",
+      },
+    ],
+
+    skip: (page - 1) * rows,
+    take: rows,
+  });
+
+  // ==========================================================
+  // PREPARE TABLE DATA
+  // ==========================================================
+
+  const tableRows: JobTableRow[] = jobs.map((job) => ({
+    id: job.id,
+    jobNumber: job.jobNumber,
+    crmNumber: job.crmNumber,
+    status: job.status,
+    customerName: job.customerName,
+    customerPhone: job.customerPhone,
+
+    address: [
+      job.customerAddress,
+      job.customerCity,
+      job.customerState,
+      job.customerZip,
+    ]
+      .filter(Boolean)
+      .join(", "),
+
+    created: job.createdAt.toLocaleDateString(
+      "en-US",
+      {
+        timeZone: "UTC",
+      }
+    ),
+  }));
+
+  const filters: JobsFilters = {
+    q,
+    status,
+    customer,
+    range,
+    sort,
+    dir,
+  };
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
 
   return (
-    <div id="welcome-1" className="page-container space-y-[var(--section-gap)]">
-  
-      <h1 className="text-2xl font-bold">{company?.name} — Dashboard</h1>
+    <div
+      id="welcome-1"
+      className="pp-jobs-page"
+    >
 
-      <FilterPanel>
-        <SearchBar
-          defaultValue={q}
-          placeholder="Search by name or address..."
-          className="input"
+      {/* HERO */}
+
+      <section
+        className="pp-jobs-hero"
+        aria-label="Jobs dashboard"
+      >
+
+        <div
+          className="pp-jobs-hero-photo"
+          aria-hidden="true"
         />
 
-        <div>
-          <label className="block text-[length:var(--base-font-size)] font-medium text-[var(--text-color)]">Status</label>
-          <select name="status" defaultValue={status} className="input">
-            <option value="">All</option>
-            <option value="open">Open</option>
-            <option value="closed">Closed</option>
-          </select>
-        </div>
-
-        <SortControls
-          sortValue={sort}
-          dirValue={dir}
-          options={[
-            { value: "createdAt", label: "Date Added" },
-            { value: "customerName", label: "Customer Name" },
-            { value: "customerCity", label: "City" },
-          ]}
+        <div
+          className="pp-jobs-hero-wave"
+          aria-hidden="true"
         />
-      </FilterPanel>
 
-        <div className="relative overflow-y-auto max-h-[calc(var(--row-height)*25)]">
-        <table className="dashboard-table w-full">
+        <div className="relative z-10">
 
-          {/* Sticky Add Job Row */}
-          <thead className="add-job-head">
-            <tr>
-              <th colSpan={6}>
-                <AddJobRowContent />
-              </th>
-            </tr>
-          </thead>
+          <p className="pp-eyebrow">
+            Dashboard
+          </p>
 
-          {/* Sticky Table Header */}
-          <thead>
-            <tr>
-              <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] bg-[rgba(255,255,255,0.03)]">Job #</th>
-              <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] bg-[rgba(255,255,255,0.03)]">Customer</th>
-              <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] bg-[rgba(255,255,255,0.03)]">Address</th>
-              <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] bg-[rgba(255,255,255,0.03)]">Created</th>
-              <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] bg-[rgba(255,255,255,0.03)]">Actions</th>
-            </tr>
-          </thead>
+          <h1>
+            Jobs
+          </h1>
 
-          <tbody>
-            {jobs.map((j) => {
-              const fullAddress = [
-                j.customerAddress,
-                j.customerCity,
-                j.customerState,
-                j.customerZip,
-              ].filter(Boolean).join(", ");
+          <p>
+            Manage jobs, track status, and keep your
+            permit projects organized.
+          </p>
 
-              return (
-                <tr key={j.id} className="border-b border-[var(--border-color)] last:border-0">
-                  <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">{j.jobNumber}</td>
-                  <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">{j.customerName ?? "-"}</td>
-                  <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">{fullAddress || "-"}</td>
-                  <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">
-                    {j.createdAt.toLocaleDateString()}
-                  </td>
-                  <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">
-                    <JobActions jobId={j.id} jobNumber={j.jobNumber} />
-                  </td>
-                </tr>
-              );
-            })}
+          <span
+            className="pp-title-underline"
+            aria-hidden="true"
+          />
 
-            {jobs.length === 0 && (
-              <tr>
-                <td colSpan={6} className="py-4 text-center text-[var(--text-color)] opacity-60">
-                  No jobs found.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="flex items-center justify-between text-[length:var(--base-font-size)] text-[var(--text-color)]">
-        <span>
-          Page {page} of {totalPages} ({total} total)
-        </span>
-
-        <div className="flex gap-[var(--block-gap)]">
-
-        {/* First Page */}
-        {page > 1 && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: "1" })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full border border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)] hover:bg-[var(--selected-bg)] transition"
-          >
-            First
-          </Link>
-        )}
-
-        {/* Previous */}
-        {page > 1 && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: String(page - 1) })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full border border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)] hover:bg-[var(--selected-bg)] transition"
-          >
-            Previous
-          </Link>
-        )}
-
-        {/* Jump Back 3 */}
-        {page > 3 && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: String(page - 3) })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full border border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)] hover:bg-[var(--selected-bg)] transition"
-          >
-            -3
-          </Link>
-        )}
-
-        {/* Jump Forward 3 */}
-        {page < totalPages - 3 && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: String(page + 3) })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full border border-[var(--border-color)] bg-[var(--card-bg)] text-[var(--text-color)] hover:bg-[var(--selected-bg)] transition"
-          >
-            +3
-          </Link>
-        )}
-
-        {/* Next */}
-        {page < totalPages && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: String(page + 1) })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] transition"
-          >
-            Next
-          </Link>
-        )}
-
-        {/* Last Page */}
-        {page < totalPages && (
-          <Link
-            href={`?${new URLSearchParams({ q, status, sort, dir, page: String(totalPages) })}`}
-            className="px-[var(--btn-padding-x)] py-[var(--btn-padding-y)] rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] transition"          
-          >
-            Last
-          </Link>
-        )}
         </div>
-      </div>
+
+      </section>
+
+      {/* JOBS TABLE */}
+
+      <JobsTable
+        jobs={tableRows}
+        filters={filters}
+
+        customers={customerRecords
+          .map((entry) => entry.customerName)
+          .filter(
+            (name): name is string => !!name
+          )}
+
+        statuses={statusRecords
+          .map((entry) => entry.status)
+          .filter(
+            (entry): entry is string => !!entry
+          )}
+
+        page={page}
+        pageSize={rows}
+        total={total}
+        totalPages={totalPages}
+
+        preferenceKey={`${user.id}:${companyId}`}
+      />
+
     </div>
   );
 }

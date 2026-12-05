@@ -1,0 +1,148 @@
+/* PermitPapers Master Portal: users pages. Scoped to the shared master layout. */
+.master-root .mu-page { min-width: 0; min-height: calc(100dvh - 4rem); padding-bottom: 2rem; }
+.master-root .mu-page-hero { justify-content: space-between; gap: 1.25rem; }
+.master-root .mu-page-hero .master-hero-content { min-width: 0; }
+.master-root .mu-content { padding: clamp(1rem, 1.7vw, 1.75rem); }
+.master-root .mu-primary,
+.master-root .mu-outline {
+  display: inline-flex; justify-content: center; align-items: center; gap: .65rem;
+  min-height: 2.7rem; padding: .67rem 1.25rem; border-radius: .85rem;
+  font-size: .91rem; font-weight: 750; line-height: 1.2;
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.master-root .mu-primary { color: white; background: #076afb; border: 1px solid #076afb; box-shadow: 0 4px 12px #006af31a; }
+.master-root .mu-primary:hover { background: #0054d4; border-color: #0054d4; }
+.master-root .mu-outline { color: #005eee; background: var(--card-bg); border: 1px solid #076afb; }
+.master-root .mu-outline:hover { background: var(--selected-bg); }
+.master-root .mu-hero-action { flex-shrink: 0; align-self: center; }
+.master-root .mu-filters,
+.master-root .mu-card,
+.master-root .mu-list-panel,
+.master-root .mu-form-actions {
+  border: 1px solid var(--border-color); background: var(--card-bg);
+  box-shadow: 0 8px 25px rgba(23, 65, 120, .07); border-radius: 1rem;
+}
+.master-root .mu-filters {
+  display: grid; grid-template-columns: minmax(16rem,2fr) 1px minmax(10rem, .8fr) minmax(8rem,.6fr) auto;
+  gap: clamp(.75rem, 1.3vw, 1.4rem); align-items: center;
+  padding: clamp(.8rem, 1.45vw, 1.4rem); margin-bottom: clamp(1rem, 1.6vw, 1.65rem);
+}
+.master-root .mu-search-field { display: flex; align-items: center; gap: .75rem; min-width: 0; border: 1px solid #bfcee5; border-radius: .7rem; padding: 0 .85rem; height: 2.8rem; }
+.master-root .mu-search-field svg { color: #086af3; flex-shrink: 0; }
+.master-root .mu-search-field input { min-width: 0; width: 100%; height: 100%; background: transparent; color: var(--text-color); border: none; outline: none; font-size: .89rem; }
+.master-root .mu-search-field:focus-within { border-color: #006af3; box-shadow: 0 0 0 3px #006af31b; }
+.master-root .mu-filter-divider { width: 1px; align-self: stretch; background: var(--border-color); }
+.master-root .mu-filter-group { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.master-root .mu-filter-group label { font-size: .76rem; font-weight: 650; color: var(--text-color); opacity: .84; }
+.master-root .mu-filter-group select { width: 100%; min-height: 2.75rem; background: var(--input-bg); border: 1px solid #bfcee5; border-radius: .7rem; color: var(--text-color); padding: .55rem .75rem; font-weight: 650; font-size: .86rem; }
+.master-root .mu-apply { align-self: end; min-width: 7rem; }
+.master-root .mu-list-panel { overflow: hidden; }
+.master-root .mu-table-scroll { width: 100%; overflow-x: auto; }
+.master-root .mu-table { width: 100%; min-width: 51rem; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .87rem; }
+.master-root .mu-table th { padding: 1.15rem 1rem .9rem; color: var(--text-color); font-weight: 800; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+.master-root .mu-table td { padding: .65rem 1rem; vertical-align: middle; border-bottom: 1px solid var(--border-color); }
+.master-root .mu-table tbody tr:last-child td { border-bottom: none; }
+.master-root .mu-table tbody tr:hover td { background: var(--selected-bg); }
+.master-root .mu-table td:first-child { min-width: 13rem; }
+.master-root .mu-user-cell { display: flex; align-items: center; gap: .8rem; }
+.master-root .mu-user-cell strong { font-weight: 750; overflow-wrap: anywhere; }
+.master-root .mu-avatar { display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #e0edff; color: #0069f7; font-weight: 800; flex: 0 0 auto; }
+.master-root .mu-role-pill { display: inline-flex; padding: .32rem .65rem; border-radius: 1rem; font-size: .75rem; text-transform: capitalize; background: #e9f2ff; color: #0758bb; font-weight: 700; }
+.master-root .mu-role-master { background: #eae5ff; color: #6942bc; }
+.master-root .mu-role-admin { background: #e8f7ec; color: #1b853d; }
+.master-root .mu-edit-link { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: .7rem; padding: .5rem .85rem; color: #0069f7; background: #e9f2ff; font-size: .87rem; font-weight: 750; text-decoration: none; }
+.master-root .mu-edit-link:hover { background: #d6e8ff; }
+.master-root .mu-no-results { padding: 3rem 1rem !important; text-align: center; opacity: .75; }
+.master-root .mu-no-results svg { margin: 0 auto .6rem; }
+.master-root .mu-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1.25rem .2rem .4rem; font-size: .86rem; }
+.master-root .mu-page-buttons { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.master-root .mu-page-chunk { display: inline-flex; align-items: center; gap: .35rem; }
+.master-root .mu-page-button { min-width: 2.65rem; height: 2.65rem; display: grid; place-items: center; padding: 0 .6rem; color: var(--text-color); background: var(--card-bg); border: 1px solid var(--border-color); border-radius: .65rem; text-decoration: none; font-size: .84rem; font-weight: 750; box-shadow: 0 3px 10px #19416e0d; }
+.master-root .mu-page-button:hover:not(.mu-page-button-disabled):not(.mu-page-button-active) { border-color: #6da8f9; background: var(--selected-bg); }
+.master-root .mu-page-button-active { background: #076afb; border-color: #076afb; color: white; }
+.master-root .mu-page-button-disabled { opacity: .35; cursor: not-allowed; }
+.master-root .mu-page-ellipsis { padding-inline: .35rem; }
+/* Forms */
+.master-root .mu-form-grid { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: clamp(.85rem, 1.5vw, 1.5rem); align-items: stretch; }
+.master-root .mu-form-column { display: flex; flex-direction: column; gap: clamp(.85rem, 1.5vw, 1.5rem); min-width: 0; }
+.master-root .mu-card { min-width: 0; padding: clamp(1rem, 1.45vw, 1.55rem); }
+.master-root .mu-card-heading { display: flex; align-items: center; gap: 1rem; padding-bottom: clamp(1rem, 1.2vw, 1.25rem); margin-bottom: clamp(.9rem, 1.2vw, 1.2rem); border-bottom: 1px solid var(--border-color); }
+.master-root .mu-card-icon { width: 3.2rem; height: 3.2rem; flex-shrink: 0; display: grid; place-items: center; background: #e7f2ff; color: #006bf8; border-radius: .85rem; }
+.master-root .mu-card-heading h2 { font-size: clamp(1.15rem, 1.6vw, 1.45rem); font-weight: 800; letter-spacing: -.02em; }
+.master-root .mu-card-heading p { margin-top: .1rem; font-size: .85rem; color: var(--text-color); opacity: .8; }
+.master-root .mu-card-body { min-width: 0; }
+.master-root .mu-field-stack { display: flex; flex-direction: column; gap: 1rem; }
+.master-root .mu-field { min-width: 0; }
+.master-root .mu-field label,
+.master-root .mu-role-fieldset legend { display: block; margin-bottom: .37rem; font-size: .85rem; font-weight: 750; }
+.master-root .mu-required { color: #d22a32; }
+.master-root .mu-input { display: block; width: 100%; min-width: 0; min-height: 2.8rem; padding: .65rem .9rem; background: var(--input-bg); border: 1px solid #b8c9e6; border-radius: .7rem; color: var(--text-color); font-size: .89rem; outline: none; }
+.master-root .mu-input:focus { border-color: #006af3; box-shadow: 0 0 0 3px #006af31a; }
+.master-root .mu-input:disabled { opacity: .65; cursor: not-allowed; background: var(--selected-bg); }
+.master-root .mu-input::placeholder { color: #6a7e9c; }
+.master-root .mu-password-wrap { position: relative; }
+.master-root .mu-password-wrap .mu-input { padding-right: 3rem; }
+.master-root .mu-password-eye { position: absolute; top: 0; right: .2rem; width: 2.65rem; height: 100%; display: grid; place-items: center; color: #274c84; cursor: pointer; }
+.master-root .mu-password-eye:hover { color: #006af3; }
+.master-root .mu-info-note { display: flex; align-items: center; gap: .7rem; padding: .75rem .9rem; border: 1px solid #bbdbff; border-radius: .7rem; background: #e8f3ff; color: #1654a0; font-size: .82rem; }
+.master-root .mu-info-note svg { flex-shrink: 0; color: #006af3; }
+.master-root .mu-field-hint { font-size: .72rem; margin-top: .38rem; opacity: .7; }
+.master-root .mu-error { color: #c62828; font-size: .83rem; font-weight: 650; }
+.master-root .mu-access-card { display: flex; flex-direction: column; }
+.master-root .mu-role-fieldset { min-width: 0; border: none; padding: 0; margin: 0; }
+.master-root .mu-role-options { display: flex; flex-direction: column; gap: .75rem; }
+.master-root .mu-role-option { display: flex; align-items: center; gap: clamp(.65rem, 1.2vw, 1.2rem); cursor: pointer; padding: .75rem 1rem; min-height: 4.5rem; border: 1px solid #c6d4eb; border-radius: .85rem; box-shadow: 0 3px 8px #10487b0c; }
+.master-root .mu-role-option:hover { border-color: #4898ff; }
+.master-root .mu-role-option-selected { border-color: #066af9; background: #eaf3ff; }
+.master-root .mu-role-option input[type="radio"] { width: 1.1rem; height: 1.1rem; accent-color: #076afb; flex: 0 0 auto; }
+.master-root .mu-role-icon { display: grid; place-items: center; width: 2.55rem; height: 2.55rem; border-radius: .65rem; flex: 0 0 auto; background: #e5f0ff; color: #076afb; }
+.master-root .mu-role-text { display: flex; flex-direction: column; min-width: 0; gap: .12rem; }
+.master-root .mu-role-text strong { font-size: 1rem; }
+.master-root .mu-role-text small { font-size: .78rem; line-height: 1.35; opacity: .82; }
+.master-root .mu-assignment { border-top: 1px solid var(--border-color); padding-top: 1.3rem; margin-top: 1.5rem; }
+.master-root .mu-assignment h3 { font-size: .94rem; font-weight: 800; margin-bottom: .9rem; }
+.master-root .mu-assignment-label { display: flex; align-items: center; gap: .5rem; font-size: .87rem; font-weight: 750; margin-bottom: .5rem; }
+.master-root .mu-assignment-label svg { color: #006af3; }
+.master-root .mu-company-search { display: flex; align-items: center; gap: .65rem; margin-bottom: .5rem; padding: .52rem .8rem; border: 1px solid #b8c9e6; border-radius: .7rem; color: #006af3; }
+.master-root .mu-company-search input { width: 100%; min-width: 0; border: none; outline: none; background: transparent; color: var(--text-color); font-size: .84rem; }
+.master-root .mu-form-actions { margin-top: clamp(1rem, 1.6vw, 1.65rem); padding: .75rem 1rem; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .8rem; }
+.master-root .mu-edit-content { max-width: 61rem; }
+.master-root .mu-edit-card { padding: clamp(1rem, 2vw, 2rem); }
+.master-root .mu-edit-card .mu-card-body { max-width: 47rem; }
+.master-root .mu-edit-actions { display: flex; justify-content: flex-start; border-top: 1px solid var(--border-color); padding-top: 1.15rem; }
+.master-root .mu-delete-form { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid #f13f48; border-radius: .85rem; color: #d52c32; padding-left: .9rem; margin-top: 1.25rem; }
+.master-root .mu-danger { color: inherit; font-weight: 750; padding: .65rem 1rem .65rem .2rem; cursor: pointer; }
+.master-root .mu-delete-form:hover { background: #fff0f0; }
+/* Dark theme */
+.master-root[data-theme="dark"] .mu-page-hero .master-hero-content { color: #f2f7ff; }
+.master-root[data-theme="dark"] .mu-role-option-selected { background: #193e69; }
+.master-root[data-theme="dark"] .mu-avatar,
+.master-root[data-theme="dark"] .mu-card-icon,
+.master-root[data-theme="dark"] .mu-role-icon { background: #24486e; color: #b9d8ff; }
+.master-root[data-theme="dark"] .mu-role-pill { background: #284266; color: #d8e9ff; }
+.master-root[data-theme="dark"] .mu-edit-link { background: #224667; color: #bedbff; }
+.master-root[data-theme="dark"] .mu-info-note { background: #183f67; color: #d5e6ff; border-color: #386895; }
+.master-root[data-theme="dark"] .mu-page-button-active { color: white; }
+.master-root[data-theme="dark"] .mu-outline { color: #acd1ff; border-color: #70aeff; }
+.master-root[data-theme="dark"] .mu-password-eye { color: #b9d4f4; }
+@media (max-width: 1100px) {
+  .master-root .mu-filters { grid-template-columns: minmax(15rem, 1fr) minmax(9rem, .65fr) minmax(7rem, .5fr) auto; }
+  .master-root .mu-filter-divider { display: none; }
+}
+@media (max-width: 800px) {
+  .master-root .mu-form-grid { grid-template-columns: 1fr; }
+  .master-root .mu-access-card { grid-row: auto; }
+  .master-root .mu-filters { grid-template-columns: 1fr 1fr; }
+  .master-root .mu-search-field { grid-column: 1 / -1; }
+  .master-root .mu-apply { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .master-root .mu-page-hero { flex-direction: column; align-items: stretch; }
+  .master-root .mu-hero-action { align-self: flex-start; }
+  .master-root .mu-filters { grid-template-columns: 1fr; }
+  .master-root .mu-search-field, .master-root .mu-apply { grid-column: auto; }
+  .master-root .mu-page-buttons { gap: .2rem; }
+  .master-root .mu-page-button { min-width: 2.2rem; height: 2.2rem; }
+  .master-root .mu-form-actions a, .master-root .mu-form-actions button { flex: 1 1 auto; }
+}

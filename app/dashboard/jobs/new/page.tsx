@@ -2,8 +2,9 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import JobFormClient from "../JobFormClient";
-
 import {
   createJobAction,
   createMinimalJob,
@@ -17,71 +18,53 @@ export default async function NewJobPage() {
   if (!session) redirect("/login");
 
   const user = session.user;
-  const companyId =
-    user.role === "master" ? user.activeCompanyId : user.companyId;
+  const companyId = user.role === "master" ? user.activeCompanyId : user.companyId;
+  if (!companyId) return <div className="p-10">No active company selected.</div>;
 
-  if (!companyId) {
-    return <div className="p-10">No active company selected.</div>;
-  }
-
-  /* -----------------------------------------------------------
-    Load company
-  ----------------------------------------------------------- */
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-  });
-
-  if (!company) {
-    return <div className="p10">Company not found.</div>;
-  }
-
-  const defaultDescription = company?.descOfImprov ?? "";
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) return <div className="p-10">Company not found.</div>;
 
   return (
-    <div className="page-container space-y-[var(--section-gap)]">
-      <h1 className="text-2xl-d font-bold">Create New Job</h1>
-      <div className="flex justify-end gap-[var(--block-gap)]">
-        <a href="/dashboard" className="btn btn-primary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]">
-          Back to Dashboard
-        </a>
+    <div className="pp-job-page">
+      <div className="pp-job-hero">
+        <div className="pp-job-hero-copy">
+          <p className="pp-job-eyebrow">CREATE NEW JOB</p>
+          <h1>Create New Job</h1>
+          <p>Add job details, customer information, and project documents.</p>
+          <span className="pp-hero-underline" />
+        </div>
+        <Link href="/dashboard" className="pp-btn-outline pp-hero-back"><ArrowLeft size={18} /> Back to Jobs</Link>
       </div>
 
       <JobFormClient
         mode="create"
         companyCode={company.companyCode}
         initialJob={{
-          description: defaultDescription,
+          description: company.descOfImprov ?? "",
           companyId,
           createdBy: user.username,
           snippetPath: null,
           snippetSignedUrl: null,
+          status: "new",
         }}
         initialTemplates={[]}
         onSave={async (formData: FormData) => {
           "use server";
           await createJobAction(formData);
         }}
-        onAddTemplate={async (paths) => {
+        onAddTemplate={async (jobId, paths) => {
           "use server";
-
-          const job = await prisma.job.findFirst({
-            where: { companyId, createdBy: user.username },
-            orderBy: { createdAt: "desc" },
-          });
-
-          if (!job) return;
-
-          for (const p of paths) {
-            await addTemplateAction(job.id, p);
-          }
+          const added = [];
+          for (const path of paths) added.push(await addTemplateAction(jobId, path));
+          return added;
         }}
         onRemoveTemplate={async (jobDocumentId) => {
           "use server";
           await removeTemplateAction(jobDocumentId);
         }}
-        onCreateMinimalJob={async (companyId, createdBy) => {
+        onCreateMinimalJob={async (id, createdBy) => {
           "use server";
-          return await createMinimalJob(companyId, createdBy);
+          return createMinimalJob(id, createdBy);
         }}
         onUploadSnippet={async (jobId, file) => {
           "use server";

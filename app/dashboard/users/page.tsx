@@ -1,176 +1,480 @@
-"use server";
-
 import { prisma } from "@/lib/prisma";
+
+import type { Prisma } from "@prisma/client";
+
 import Link from "next/link";
+
 import { redirect } from "next/navigation";
+
 import { getServerSession } from "next-auth";
+
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
-import { SearchBar } from "@/app/components/SearchBar";
-import { SortControls } from "@/app/components/SortControls";
-import { FilterPanel } from "@/app/components/FilterPanel";
-import { DataTable } from "@/app/components/DataTable";
-import { TutorialStep } from "@/app/components/tutorial/TutorialStep";
+
+import {
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  Pencil,
+  Search,
+} from "lucide-react";
+
+import UserPageHero from "./UserPageHero";
+import UserRowActions from "./UserRowActions";
+
+// ============================================================
+// TYPES
+// ============================================================
 
 interface PageProps {
-  searchParams: Promise<{
-    q?: string;
-    sort?: "username" | "createdAt";
-    dir?: "asc" | "desc";
-    page?: string;
-  }>;
+  searchParams: Promise<
+    Record<string, string | string[] | undefined>
+  >;
 }
+
+type SortKey = "username" | "createdAt";
+type SortDirection = "asc" | "desc";
 
 const PAGE_SIZE = 20;
 
+// ============================================================
+// HELPERS
+// ============================================================
+
+function paramValue(
+  value: string | string[] | undefined
+) {
+  return typeof value === "string"
+    ? value.trim()
+    : "";
+}
+
+function initials(username: string) {
+  return username
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toUpperCase();
+}
+
+// ============================================================
+// PAGE
+// ============================================================
+
 export default async function AdminUsersPage({
-  searchParams: searchParamsPromise,
+  searchParams,
 }: PageProps) {
-  const searchParams = await searchParamsPromise;
+  const params = await searchParams;
+
+  // ==========================================================
+  // AUTHENTICATION
+  // ==========================================================
 
   const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
+
+  if (!session?.user) {
+    redirect("/login");
+  }
 
   const admin = session.user;
-  if (admin.role !== "admin") redirect("/dashboard");
 
-  const q = searchParams?.q?.trim() ?? "";
-  const sort = searchParams?.sort ?? "username";
-  const dir = searchParams?.dir ?? "asc";
-  const page = Math.max(1, Number(searchParams?.page ?? "1"));
+  if (admin.role !== "admin") {
+    redirect("/dashboard");
+  }
 
-  const where: {
-    companyId?: string | null;
-    OR?: Array<{
-      username?: { contains: string; mode: "insensitive" };
-      email?: { contains: string; mode: "insensitive" };
-    }>;
-  } = {
-    companyId: admin.companyId ?? undefined,
+  if (!admin.companyId) {
+    return (
+      <div className="p-8">
+        No company assigned.
+      </div>
+    );
+  }
+
+  // ==========================================================
+  // FILTER VALUES
+  // ==========================================================
+
+  const q = paramValue(params.q);
+
+  const sortInput = paramValue(params.sort);
+
+  const sort: SortKey =
+    sortInput === "createdAt"
+      ? "createdAt"
+      : "username";
+
+  const dir: SortDirection =
+    paramValue(params.dir) === "desc"
+      ? "desc"
+      : "asc";
+
+  // ==========================================================
+  // DATABASE FILTER
+  // ==========================================================
+
+  const where: Prisma.UserWhereInput = {
+    companyId: admin.companyId,
   };
 
-  if (q.length > 0) {
+  if (q) {
     where.OR = [
-      { username: { contains: q, mode: "insensitive" } },
-      { email: { contains: q, mode: "insensitive" } },
+      {
+        username: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
+      {
+        email: {
+          contains: q,
+          mode: "insensitive",
+        },
+      },
     ];
   }
 
-  const orderBy =
-    sort === "createdAt"
-      ? { createdAt: dir }
-      : { username: dir };
+  // ==========================================================
+  // COUNT USERS
+  // ==========================================================
 
-  const [users, total] = await Promise.all([
-    prisma.user.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    prisma.user.count({ where }),
-  ]);
+  const total = await prisma.user.count({
+    where,
+  });
 
-  const typedUsers = users;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / PAGE_SIZE)
+  );
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requestedPage = Number.parseInt(
+    paramValue(params.page),
+    10
+  );
+
+  const page = Math.max(
+    1,
+    Math.min(
+      Number.isSafeInteger(requestedPage)
+        ? requestedPage
+        : 1,
+      totalPages
+    )
+  );
+
+  // ==========================================================
+  // FETCH USERS
+  // ==========================================================
+
+  const users = await prisma.user.findMany({
+    where,
+
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      createdAt: true,
+    },
+
+    orderBy: [
+      {
+        [sort]: dir,
+      },
+      {
+        id: "asc",
+      },
+    ],
+
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  });
+
+  // ==========================================================
+  // PAGINATION HELPERS
+  // ==========================================================
+
+  function pageUrl(target: number) {
+    const search = new URLSearchParams();
+
+    if (q) {
+      search.set("q", q);
+    }
+
+    search.set("sort", sort);
+    search.set("dir", dir);
+    search.set("page", String(target));
+
+    return `/dashboard/users?${search.toString()}`;
+  }
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
 
   return (
-    <div className="page-container space-y-[var(--section-gap)]">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl-d font-bold" id="users-overview">Users</h1>
-        <Link href="/dashboard/users/new" className="btn btn-primary" id="btn-new-user">
-           New User
-        </Link>
-      </div>
+    <div
+      className="ppu-page"
+      id="users-overview"
+    >
 
-      <FilterPanel>
-        <SearchBar
-          defaultValue={q}
-          placeholder="Search username or email..."
-        />
+      {/* ======================================================
+          HERO
+         ====================================================== */}
 
-        <SortControls
-          sortValue={sort}
-          dirValue={dir}
-          options={[
-            { value: "username", label: "Username" },
-            { value: "createdAt", label: "Created At" },
-          ]}
-        />
-      </FilterPanel>
+      <UserPageHero
+        title="Users"
+        description="Manage user accounts, permissions, and access to your company."
+        action="new"
+      />
 
-      <DataTable
-        headers={
-          <>
-            <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] border-b border-[var(--border-color)]">Username</th>
-            <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] border-b border-[var(--border-color)]">Email</th>
-            <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] border-b border-[var(--border-color)]">Created</th>
-            <th className="text-left py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)] border-b border-[var(--border-color)]">Actions</th>
-          </>
-        }
+      {/* ======================================================
+          FILTERS
+         ====================================================== */}
+
+      <form
+        method="get"
+        action="/dashboard/users"
+        className="ppu-filter-card"
       >
-        {typedUsers.map((u) => (
-          <tr key={u.id} className="border-b border-[var(--border-color)] last:border-0">
-            <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">{u.username}</td>
-            <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">{u.email ?? "-"}</td>
-            <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">
-              {u.createdAt?.toLocaleDateString?.() ?? "-"}
-            </td>
-            <td className="py-[var(--row-padding-y)] pr-[var(--row-padding-x)] text-[var(--text-color)]">
-              <Link
-                href={`/dashboard/users/${u.id}/edit`}
-                className="text-blue-600 hover:underline"
-              >
-                Edit
-              </Link>
-            </td>
-          </tr>
-        ))}
 
-        {typedUsers.length === 0 && (
-          <tr>
-            <td colSpan={4} className="py-[var(--row-padding-y)] text-center text-[var(--text-color)] opacity-60">
-              No users found.
-            </td>
-          </tr>
-        )}
-      </DataTable>
+        {/* SEARCH */}
 
-      <div className="flex items-center justify-between text-sm-d">
-        <span>
-          Page {page} of {totalPages} ({total} total)
-        </span>
+        <div className="ppu-search-field">
 
-        <div className="flex gap-[var(--block-gap)]">
-          {page > 1 && (
-            <Link
-              href={`?${new URLSearchParams({
-                q,
-                sort,
-                dir,
-                page: String(page - 1),
-              })}`}
-              className="btn btn-secondary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-            >
-              Previous
-            </Link>
-          )}
+          <Search
+            size={21}
+            aria-hidden="true"
+          />
 
-          {page < totalPages && (
-            <Link
-              href={`?${new URLSearchParams({
-                q,
-                sort,
-                dir,
-                page: String(page + 1),
-              })}`}
-              className="btn btn-secondary py-[var(--btn-padding-y)] px-[var(--btn-padding-x)]"
-            >
-              Next
-            </Link>
-          )}
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Search username or email..."
+            aria-label="Search users"
+          />
+
         </div>
+
+        {/* SORT */}
+
+        <label className="ppu-filter-select">
+
+          <span>Sort by</span>
+
+          <select
+            name="sort"
+            defaultValue={sort}
+          >
+            <option value="username">
+              Username
+            </option>
+
+            <option value="createdAt">
+              Date Created
+            </option>
+          </select>
+
+        </label>
+
+        {/* DIRECTION */}
+
+        <label className="ppu-filter-select">
+
+          <span>Direction</span>
+
+          <select
+            name="dir"
+            defaultValue={dir}
+          >
+            <option value="asc">
+              Asc
+            </option>
+
+            <option value="desc">
+              Desc
+            </option>
+          </select>
+
+        </label>
+
+        <input
+          type="hidden"
+          name="page"
+          value="1"
+        />
+
+        {/* APPLY */}
+
+        <button
+          type="submit"
+          className="ppu-outline-button ppu-filter-button"
+        >
+          <Filter size={18} />
+          Apply
+        </button>
+
+      </form>
+
+      {/* ======================================================
+          USERS TABLE
+         ====================================================== */}
+
+      <section className="ppu-table-card">
+
+        <div className="ppu-table-scroll">
+
+          <table className="ppu-table">
+
+            <thead>
+              <tr>
+                <th scope="col">
+                  Username
+                </th>
+
+                <th scope="col">
+                  Email
+                </th>
+
+                <th scope="col">
+                  Created
+                </th>
+
+                <th scope="col">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+
+            <tbody>
+
+              {users.map((user) => (
+                <tr key={user.id}>
+
+                  {/* USERNAME */}
+
+                  <td>
+                    <div className="ppu-username-cell">
+
+                      <span className="ppu-user-avatar">
+                        {initials(user.username)}
+                      </span>
+
+                      <span className="ppu-username">
+                        {user.username}
+                      </span>
+
+                    </div>
+                  </td>
+
+                  {/* EMAIL */}
+
+                  <td>
+                    {user.email ?? "—"}
+                  </td>
+
+                  {/* DATE */}
+
+                  <td>
+                    {user.createdAt.toLocaleDateString(
+                      "en-US"
+                    )}
+                  </td>
+
+                  {/* ACTIONS */}
+
+                  <td>
+                    <div className="ppu-row-actions">
+
+                      <Link
+                        href={`/dashboard/users/${user.id}/edit`}
+                        className="ppu-edit-button"
+                      >
+                        <Pencil size={17} />
+                        Edit
+                      </Link>
+
+                      <UserRowActions
+                        userId={user.id}
+                        email={user.email}
+                      />
+
+                    </div>
+                  </td>
+
+                </tr>
+              ))}
+
+              {users.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={4}
+                    className="ppu-empty-state"
+                  >
+                    No users found.
+                  </td>
+                </tr>
+              )}
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      </section>
+
+      {/* ======================================================
+          PAGINATION
+         ====================================================== */}
+
+      <div className="ppu-pagination">
+
+        <p>
+          Page {page} of {totalPages}
+          {" "}
+          ({total} total)
+        </p>
+
+        <nav
+          aria-label="User pages"
+          className="ppu-page-controls"
+        >
+
+          <Link
+            href={pageUrl(
+              Math.max(1, page - 1)
+            )}
+            aria-label="Previous page"
+            aria-disabled={page === 1}
+            className="ppu-page-button"
+          >
+            <ChevronLeft size={20} />
+          </Link>
+
+          <span
+            className="ppu-page-button ppu-page-active"
+            aria-current="page"
+          >
+            {page}
+          </span>
+
+          <Link
+            href={pageUrl(
+              Math.min(totalPages, page + 1)
+            )}
+            aria-label="Next page"
+            aria-disabled={page === totalPages}
+            className="ppu-page-button"
+          >
+            <ChevronRight size={20} />
+          </Link>
+
+        </nav>
+
       </div>
+
     </div>
   );
 }

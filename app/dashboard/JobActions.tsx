@@ -1,7 +1,21 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+import {
+  ChevronDown,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+
 import { deleteJobAction } from "@/app/dashboard/jobs/serverActions";
 
 interface JobActionsProps {
@@ -9,89 +23,270 @@ interface JobActionsProps {
   jobNumber: number;
 }
 
-export default function JobActions({ jobId, jobNumber }: JobActionsProps) {
+export default function JobActions({
+  jobId,
+  jobNumber,
+}: JobActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
 
+  const [position, setPosition] = useState({
+    top: 0,
+    left: 0,
+  });
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
   const router = useRouter();
 
-  // Close dropdown when clicking outside
+  // ==========================================================
+  // MENU POSITIONING
+  // ==========================================================
+
+  function toggleMenu() {
+    if (!menuOpen && buttonRef.current) {
+      const rect =
+        buttonRef.current.getBoundingClientRect();
+
+      setPosition({
+        top:
+          window.innerHeight - rect.bottom < 135
+            ? rect.top - 108
+            : rect.bottom + 6,
+
+        left: Math.max(
+          8,
+          rect.right - 180
+        ),
+      });
+    }
+
+    setMenuOpen((open) => !open);
+  }
+
+  // ==========================================================
+  // CLOSE MENU WHEN CLICKING OUTSIDE
+  // ==========================================================
+
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+    if (!menuOpen) return;
+
+    function handleOutside(event: MouseEvent) {
+      const target = event.target as Node;
+
+      if (
+        !buttonRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
         setMenuOpen(false);
       }
     }
 
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    function closeOnScroll() {
+      setMenuOpen(false);
+    }
+
+    document.addEventListener(
+      "mousedown",
+      handleOutside
+    );
+
+    document.addEventListener(
+      "keydown",
+      handleEscape
+    );
+
+    window.addEventListener(
+      "scroll",
+      closeOnScroll,
+      true
+    );
+
+    return () => {
+      document.removeEventListener(
+        "mousedown",
+        handleOutside
+      );
+
+      document.removeEventListener(
+        "keydown",
+        handleEscape
+      );
+
+      window.removeEventListener(
+        "scroll",
+        closeOnScroll,
+        true
+      );
+    };
+  }, [menuOpen]);
+
+  // ==========================================================
+  // DELETE JOB
+  // ==========================================================
 
   async function handleDelete() {
-    await deleteJobAction(jobId);   // direct server action call
-    router.refresh();               // instantly refresh dashboard
+    if (deleting) return;
+
+    setDeleting(true);
+    setError("");
+
+    try {
+      await deleteJobAction(jobId);
+
+      setModalOpen(false);
+      router.refresh();
+    } catch {
+      setError(
+        "Could not delete this job. Please try again."
+      );
+    } finally {
+      setDeleting(false);
+    }
   }
+
+  // ==========================================================
+  // RENDER
+  // ==========================================================
 
   return (
     <>
-      {/* ACTIONS DROPDOWN */}
-      <div ref={menuRef} className="relative inline-block text-left">
-        <button
-          className="btn btn-sm btn-outline"
-          onClick={() => setMenuOpen((prev) => !prev)}
-        >
-          Actions
-        </button>
 
-        {menuOpen && (
-          <ul
-            className="absolute right-0 mt-2 w-40 menu p-2 bg-white border border-gray-300 shadow-xl rounded-lg z-50"
+      {/* ACTIONS BUTTON */}
+
+      <button
+        ref={buttonRef}
+        type="button"
+        className="pp-row-action-button"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={toggleMenu}
+      >
+        Actions
+
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+        />
+      </button>
+
+      {/* ACTIONS MENU */}
+
+      {menuOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            className="pp-row-action-menu"
+            style={{
+              top: position.top,
+              left: position.left,
+            }}
           >
-            <li>
-              <a href={`/dashboard/jobs/${jobId}`}>Edit Job</a>
-            </li>
 
-            <li>
-              <button
-                className="text-red-600"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setModalOpen(true);
-                }}
-              >
-                Delete Job
-              </button>
-            </li>
-          </ul>
+            <Link
+              role="menuitem"
+              href={`/dashboard/jobs/${jobId}`}
+              className="pp-row-action-item"
+              onClick={() => setMenuOpen(false)}
+            >
+              <Pencil size={16} />
+              Edit Job
+            </Link>
+
+            <button
+              type="button"
+              role="menuitem"
+              className="pp-row-action-item pp-row-action-danger"
+              onClick={() => {
+                setMenuOpen(false);
+                setModalOpen(true);
+              }}
+            >
+              <Trash2 size={16} />
+              Delete Job
+            </button>
+
+          </div>,
+          document.body
         )}
-      </div>
 
-    {/* CONFIRM DELETE MODAL */}
-      {modalOpen && (
-        <dialog open className="modal bg-gray-200/40 backdrop-blur-sm p-6">
-          <div className="modal-box border border-gray-200 shadow-xl bg-white p-6 rounded-lg">
-        <h3 className="font-bold text-lg text-gray-800 mb-2">
-          Delete Job #{jobNumber}?
-        </h3>
+      {/* DELETE CONFIRMATION */}
 
-        <p className="py-2 text-gray-700 leading-relaxed">
-          This action cannot be undone. All files and documents associated with
-          this job will be permanently deleted.
-        </p>
+      {modalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="pp-delete-overlay">
 
-        <div className="modal-action mt-6">
-          <button className="btn" onClick={() => setModalOpen(false)}>
-            Cancel
-          </button>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pp-delete-title"
+              className="pp-delete-dialog"
+            >
 
-          <button className="btn btn-error ml-2" onClick={handleDelete}>
-            Yes, Delete
-          </button>
-        </div>
-      </div>
-    </dialog>
-  )}
+              <h2 id="pp-delete-title">
+                Delete Job #{jobNumber}?
+              </h2>
+
+              <p>
+                This action cannot be undone.
+                All files and documents associated
+                with this job will be permanently
+                deleted.
+              </p>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="pp-delete-error"
+                >
+                  {error}
+                </p>
+              )}
+
+              <div className="pp-delete-actions">
+
+                <button
+                  type="button"
+                  className="pp-button-outline"
+                  disabled={deleting}
+                  onClick={() =>
+                    setModalOpen(false)
+                  }
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  className="pp-delete-confirm"
+                  disabled={deleting}
+                  onClick={handleDelete}
+                >
+                  {deleting
+                    ? "Deleting..."
+                    : "Yes, Delete"}
+                </button>
+
+              </div>
+
+            </div>
+
+          </div>,
+          document.body
+        )}
+
     </>
   );
 }
