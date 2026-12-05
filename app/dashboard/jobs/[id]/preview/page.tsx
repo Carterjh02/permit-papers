@@ -45,6 +45,7 @@ export default async function JobPreviewPage({ params }: PageProps) {
       })
   );
   const documents = previews.filter((document): document is NonNullable<typeof document> => document !== null);
+  const failed = job.documents.filter(document => !documents.some(preview => preview.id === document.id));
   const location = [job.customerAddress, job.customerCity, job.customerState, job.customerZip]
     .filter(Boolean).join(", ");
 
@@ -66,8 +67,13 @@ export default async function JobPreviewPage({ params }: PageProps) {
         <div><UserRound/><span><small>Customer</small><strong>{job.customerName || "Not entered"}</strong></span></div>
         <div><MapPin/><span><small>Address</small><strong>{location || "Not entered"}</strong></span></div>
         <div><CalendarDays/><span><small>Created</small><strong>{new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(job.createdAt)}</strong></span></div>
-        <div><FileText/><span><small>Documents</small><strong>{documents.length}</strong></span></div>
+        <div><FileText/><span><small>Documents</small><strong>{documents.length} / {job.documents.length}</strong></span></div>
       </section>
+      {failed.length > 0 && <section role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
+        <h2 className="font-bold">Some selected documents could not be previewed</h2>
+        {failed.map(document => <p key={document.id}>{document.templateName}: {document.templateOutputPath ? "Stored output could not be opened." : "No generated output. Source retrieval, PDF processing or output storage may have failed."}</p>)}
+        <p>Return to the job and save again to retry. Contact support if this persists.</p>
+      </section>}
       <PreviewDocumentsClient documents={documents} />
     </div>
   );

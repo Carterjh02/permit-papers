@@ -7,7 +7,6 @@ import Image from "next/image";
 import type { ParsedPAData } from "@/lib/propertyAppraiser/types";
 import { detectCounty } from "@/lib/propertyAppraiser/detectCounty";
 import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
-import { savePADataAction } from "./serverActions";
 import {
   BriefcaseBusiness, UserRound, MapPin, FileText, Paperclip, Search,
   UploadCloud, Plus, PenTool, FolderOpen, ArrowRight, Save,
@@ -28,6 +27,7 @@ type JobFormState = {
   customer_address_zip: string;
   customer_tax_folio: string;
   legal_description: string;
+  municipality: string;
 };
 
 const EditableField = ({
@@ -93,6 +93,8 @@ interface JobFormClientProps {
   jobId?: string;
   companyCode: string;
   initialJob?: {
+    municipality?: string | null;
+    sketchUrl?: string | null;
     customerName?: string | null;
     customerPhone?: string | null;
     customerEmail?: string | null;
@@ -217,6 +219,8 @@ export default function JobFormClient({
 
   const [paSearchPayload, setPaSearchPayload] =
     useState<PaSearchPayload | null>(null);
+  const [sketchUrl, setSketchUrl] = useState<string | null>(initialJob?.sketchUrl ?? null);
+  const [sketchWarning, setSketchWarning] = useState<string | null>(null);
   const [paResult, setPaResult] = useState<ParsedPAData | null>(null);
 
   const [jobMeta, setJobMeta] = useState({
@@ -277,6 +281,7 @@ const finalizePrice = (value: string) => {
     setForm((prev) => {
       const updated = { ...prev };
   
+      updated.municipality = pa.municipality ?? "";
       // Owner Name
       if (pa.ownerName) {
         updated.customer_name = pa.ownerName;
@@ -391,39 +396,15 @@ const finalizePrice = (value: string) => {
     setPaSearching(true);
     try {
       const context = await ensureJobContext();
-      const url = process.env.NEXT_PUBLIC_SCRAPER_URL;
-      if (!url) throw new Error("Property appraiser service is not configured.");
-      const response = await fetch(`${url.replace(/\/$/, "")}/pa-search`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          county,
-          address,
-          jobId: context.id,
-          jobNumber: context.jobNumber,
-          companyId: context.companyId,
-          companyCode: context.companyCode,
-        }),
+      const response = await fetch("/api/property-appraiser/search", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ county, address, city, state, zip, jobId: context.id }),
       });
-      const rawText = await response.text();
-      let data: { error?: string; county?: string; parsed?: ParsedPAData };
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error("Property appraiser service returned invalid JSON.");
-      }
-      if (!response.ok || data.error) {
-        throw new Error(data.error ?? `Search failed (${response.status}).`);
-      }
-      if (!data.parsed) throw new Error("No parsed property information was returned.");
-      const saved = await savePADataAction(context.id, {
-        county: (data.county ?? county) as "broward" | "palmbeach" | "saintlucie" | "miamidade" | "seminole",
-        jobId: context.id,
-        jobNumber: context.jobNumber,
-        companyCode: context.companyCode,
-        parsed: data.parsed,
-      });
-      setPaResult(saved.parsed);
+      const data: { error?: string; parsed?: ParsedPAData; sketchUrl?: string | null } = await response.json();
+      if (!response.ok || !data.parsed) throw new Error(data.error ?? "No property information returned.");
+      setPaResult(data.parsed);
+      setSketchUrl(data.sketchUrl ?? null);
+      setSketchWarning(data.parsed.sketchWarning ?? null);
       setShowOcrModal(false);
       setShowPaSearch(false);
       setShowPaConfirm(true);
@@ -481,6 +462,7 @@ const finalizePrice = (value: string) => {
     customer_address_zip: initialJob?.customerZip ?? "",
     customer_tax_folio: initialJob?.taxFolioNumber ?? "",
     legal_description: initialJob?.legalDescription ?? "",
+    municipality: initialJob?.municipality ?? "",
   });
 
   /* ---------------------------------------------------------
@@ -849,6 +831,8 @@ return (
         />
       </div>
 
+      <div className="text-sm">Municipality: {paResult.municipality ?? "Not returned"}</div>
+      {sketchWarning && <p role="status" className="text-sm text-amber-700">{sketchWarning}</p>}
       <div className="flex justify-end gap-3 pt-[var(--section-gap)]">
         <button
           className="btn btn-primary"
@@ -866,8 +850,8 @@ return (
             // Overwrite with snippet-only fields when they exist
             setForm((prev) => ({
               ...prev,
-              customer_phone: snippetExtraFields.phone ?? prev.customer_phone,
-              customer_email: snippetExtraFields.email ?? prev.customer_email,
+              customer_phone: snippetExtraFields.phone || prev.customer_phone,
+              customer_email: snippetExtraFields.email || prev.customer_email,
             }));
 
             setShowPaConfirm(false);
@@ -1054,6 +1038,11 @@ return (
             </label>
           </div>
           <label className="pp-field pp-section-gap">
+            <span>Municipality</span>
+            <input className="pp-input" name="municipality" value={form.municipality}
+              onChange={(event) => setForm((previous) => ({ ...previous, municipality: event.target.value }))} />
+          </label>
+          <label className="pp-field pp-section-gap">
             <span>Legal Description</span>
             <textarea className="pp-input pp-textarea" name="legal_description" rows={2} placeholder="Enter legal description (optional)"
               value={form.legal_description} onChange={(event) => setForm((previous) => ({ ...previous, legal_description: event.target.value }))} />
@@ -1167,16 +1156,19 @@ return (
             <button type="button" className="pp-btn-outline" disabled title="Per-job drawing integration is coming soon">Open Drawing Tool</button>
           </div>
           <div className="pp-sketch-grid">
-            <svg viewBox="0 0 320 200" role="img" aria-label="Placeholder house outline" className="pp-sketch-outline">
+            {sketchUrl ? <a href={sketchUrl} target="_blank" rel="noreferrer" style={{display:"flex", width:"100%", height:"100%", justifyContent:"center"}}>
+              <Image src={sketchUrl} alt="Property appraiser building sketch" width={500} height={500} unoptimized
+                style={{width:"100%", height:"100%", objectFit:"contain"}} onError={() => setSketchWarning("Sketch could not be displayed. Reopen the job or search again.")} />
+            </a> : <svg viewBox="0 0 320 200" role="img" aria-label="Placeholder house outline" className="pp-sketch-outline">
               <g fill="none" stroke="#1167f5" strokeWidth="2" strokeLinejoin="round">
                 <path d="M52 99 L160 32 L268 99"/><path d="M73 100 V176 H247 V100"/><path d="M105 176 V109 H217 V176"/>
                 <path d="M146 176 V131 H185 V176"/><path d="M105 88 L160 57 L215 88"/><path d="M247 79 V49 H264 V89"/>
               </g>
-            </svg>
+            </svg>}
           </div>
           <div className="pp-sketch-description">
-            <h3>No sketch created yet</h3>
-            <p>Create or upload a building sketch for this job.</p>
+            <h3>{sketchUrl ? "Property appraiser sketch" : "No sketch created yet"}</h3>
+            <p>{sketchWarning || (sketchUrl ? "Original image. Click to open full size." : "Search the property appraiser to retrieve a building sketch.")}</p>
           </div>
           <div className="pp-sketch-actions">
             <button type="button" className="pp-btn-outline" disabled title="Sketch upload is coming soon"><UploadCloud size={17} /> Upload Sketch</button>
@@ -1194,8 +1186,8 @@ return (
         companyCode={companyCode}
         onClose={() => setShowBrowser(false)}
         onSelectFile={(paths) => {
-          const templatePaths = paths.filter((path) => !path.startsWith(`${companyCode}/`));
-          const companyPaths = paths.filter((path) => path.startsWith(`${companyCode}/`));
+          const companyPaths = paths.filter((path) => path.startsWith("companies/"));
+          const templatePaths = paths.filter((path) => path.startsWith("templates/"));
           if (templatePaths.length) void handleSelectTemplate(templatePaths);
           if (companyPaths.length) void handleSelectCompanyDocs(companyPaths);
         }}

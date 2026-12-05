@@ -9,7 +9,6 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import type { FolderNode, SupabaseFile } from "@/app/components/FolderTree";
 import {
   Building2,
@@ -92,7 +91,6 @@ function orderedFolders(folders: FolderNode[]): FolderNode[] {
 }
 
 export default function TreeWrapper({ root, expandedPaths }: TreeProps) {
-  const router = useRouter();
   const bucket: Bucket = root.name === "Templates" ? "templates" : "companies";
   const isTemplates = bucket === "templates";
 
@@ -151,11 +149,9 @@ export default function TreeWrapper({ root, expandedPaths }: TreeProps) {
     if (paths.length === 0) return;
     // Keep the existing batch mapping route and bucket-prefixed paths.
     // A folder maps its actual descendant files rather than its folder name.
-    const encoded = paths
-      .map((path) => encodeURIComponent(`${bucket}/${path}`))
-      .join(",");
+    const query = new URLSearchParams({ selection: JSON.stringify(paths.map(path => `${bucket}/${path}`)) });
     setOpenMenu(null);
-    router.push(`/master/templates/map/batch?paths=${encoded}`);
+    window.location.assign(`/master/templates/map/batch?${query}`);
   }
 
   function renderFile(file: SupabaseFile, depth: number) {

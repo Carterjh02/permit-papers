@@ -98,6 +98,7 @@ export default function CompanyDocumentsPanel({
           defaultTree="companies"
           onClose={() => setShowBrowser(false)}
           onUploadComplete={handleUploadComplete}
+          onDeleteComplete={(paths, folder) => setRecentUploads(previous => previous.filter(item => !paths.some(path => folder ? item.startsWith(path + "/") : item === path)))}
           onSelectFile={() => {}}
         />
       )}

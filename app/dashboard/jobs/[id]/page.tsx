@@ -15,6 +15,7 @@ import {
   uploadSnippetImmediately,
 } from "../serverActions";
 import type { JobDocument } from "@prisma/client";
+import { templateSource } from "@/lib/documents/templateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 
 interface PageProps { params: Promise<{ id: string }> }
@@ -44,7 +45,15 @@ export default async function JobEditPage({ params }: PageProps) {
     freshSnippetUrl = data?.signedUrl ?? null;
   }
 
+  let freshSketchUrl: string | null = null;
+  if (job.paSketchPath && job.paSketchPath.startsWith(`${job.company.companyCode}/jobs/${job.jobNumber}/`)) {
+    const { data } = await supabaseServer.storage.from("companies").createSignedUrl(job.paSketchPath, 3600);
+    freshSketchUrl = data?.signedUrl ?? null;
+  }
+
   const initialJob = {
+    municipality: job.municipality,
+    sketchUrl: freshSketchUrl,
     customerName: job.customerName,
     customerPhone: job.customerPhone,
     customerEmail: job.customerEmail,
@@ -76,7 +85,11 @@ export default async function JobEditPage({ params }: PageProps) {
     .map((document: JobDocument) => ({
       id: document.id,
       templateName: document.templateName,
-      templatePath: document.templatePath ?? document.templateSourcePath ?? "",
+      templatePath: (() => {
+        const raw = document.templateSourcePath ?? document.templatePath ?? "";
+        try { const source = templateSource(raw, job.company.companyCode); return `${source.bucket}/${source.path}`; }
+        catch { return raw; }
+      })(),
     }))
     .filter((document) => Boolean(document.templatePath));
 

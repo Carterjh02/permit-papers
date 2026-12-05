@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
+import { downloadTemplate, readPdfFields, templateSource, templateWhere } from "@/lib/documents/templateStorage";
 import { autoMapFields } from "@/lib/mapping/autoMapping";
 import { fillPdf } from "@/lib/pdf/fillPdf";
 import { uploadPdf } from "@/lib/uploadPdf";
@@ -27,55 +28,23 @@ export async function generatePreviews(jobId: string) {
 
   if (!job) throw new Error("Job not found.");
 
+  const session = await getServerSession(authOptions);
+  if (!session || !(session.user.role === "master" || session.user.companyId === job.companyId || session.user.activeCompanyId === job.companyId)) throw new Error("Forbidden.");
   const companyCode = job.company.companyCode;
   const jobNumber = job.jobNumber;
 
   for (const doc of job.documents) {
     try {
-      if (!doc.templateSourcePath) {
-        continue;
-      }
-  
-      // Determine bucket + clean path
-      const rawSourcePath = doc.templateSourcePath.replace(/\\/g, "/");
-  
-      const pathWithoutBucket = rawSourcePath
-        .replace(/^templates\//, "")
-        .replace(/^companies\//, "");
-
-        const templateRecord = await prisma.formTemplate.findFirst({
-          where: { path: pathWithoutBucket },
-        });
-        
-        const bucket = templateRecord ? "templates" : "companies";
-  
-      // 1. Download template or company doc
-      const { data, error } = await supabaseServer.storage
-        .from(bucket)
-        .download(pathWithoutBucket);
-  
-      if (error || !data) {
-        console.error("❌ Download failed:", error);
-        continue;
-      }
-  
-      const buffer = Buffer.from(await data.arrayBuffer());
-  
-      // 2. Load field names (only templates have mappings)
-      const template = await prisma.formTemplate.findFirst({
-        where: { path: pathWithoutBucket },
-      });
-
-      console.log("📄 generatePreviews() — template lookup", {
-        docId: doc.id,
-        pathWithoutBucket,
-        templateFound: !!template,
-      });
-  
-      const fieldNames = Array.isArray(template?.fieldNames)
-        ? (template.fieldNames as string[])
-        : [];
-  
+      const sourceReference = doc.templateSourcePath ?? doc.templatePath;
+      if (!sourceReference) throw new Error("Document source path is missing.");
+      const { bucket, path } = templateSource(sourceReference, companyCode);
+      const buffer = await downloadTemplate(bucket, path);
+      // Read the actual PDF, not potentially stale field metadata.
+      const fieldNames = await readPdfFields(buffer);
+      const records = await prisma.formTemplate.findMany({ where: templateWhere(bucket, path), include: { mappings: true } });
+      const template = records.find(record => record.id === doc.templateId) ?? (records.length === 1 ? records[0] : undefined);
+      if (records.length > 1 && !template) throw new Error("Multiple template records match the source PDF; resolve duplicate metadata.");
+      const fieldMappings = Object.fromEntries((template?.mappings ?? []).map(mapping => [mapping.pdfFieldName, mapping.mappedTo]));
       const autoMapped = autoMapFields(fieldNames);
 
       // Load formatting preferences for this company
@@ -183,6 +152,7 @@ export async function generatePreviews(jobId: string) {
       const filled = await fillPdf({
         templateBuffer: buffer,
         autoMapped,
+        fieldMappings,
         company: companyData,
         job: jobData,
         formattingPrefs,
@@ -197,13 +167,11 @@ export async function generatePreviews(jobId: string) {
         safeDocumentName += ".pdf";
       }
   
-      const outputPath = `${companyCode}/jobs/${jobNumber}/${safeDocumentName}`;
-  
-      // 6. Upload filled PDF
-      await uploadPdf({
+      // 6. Upload filled PDF; use a stable document ID to prevent filename collisions.
+      const { filePath: outputPath } = await uploadPdf({
         companyCode,
         jobNumber,
-        documentName: safeDocumentName,
+        documentName: `${doc.id}_${safeDocumentName}`,
         pdfBytes: filled,
       });
   
@@ -228,7 +196,7 @@ export async function generatePreviews(jobId: string) {
         },
       });
     } catch (err) {
-      console.log("❌ ERROR IN PREVIEW GENERATION:", err);
+      console.error("PDF generation failed", { jobId, documentId: doc.id, source: doc.templateSourcePath, error: err });
       continue;
     }
   }
@@ -642,13 +610,21 @@ export async function updateJobAction(formData: FormData) {
     electricalDescOfImprov: (formData.get("elec_desc_of_improv") as string | null)?.trim() ?? "",
   };
 
-  const templatePaths = JSON.parse(
+  const templatePaths: unknown = JSON.parse(
     (formData.get("template_paths") as string) ?? "[]"
   );
 
-  const companyDocumentPaths = JSON.parse(
+  const companyDocumentPaths: unknown = JSON.parse(
     (formData.get("company_document_paths") as string) ?? "[]"
   );
+
+  if (!Array.isArray(templatePaths) || !Array.isArray(companyDocumentPaths) ||
+      ![...templatePaths, ...companyDocumentPaths].every(path => typeof path === "string")) throw new Error("Invalid document selection.");
+  const sources = new Map<string, ReturnType<typeof templateSource>>();
+  for (const rawPath of [...templatePaths, ...companyDocumentPaths]) {
+    const source = templateSource(rawPath, existing.company.companyCode);
+    sources.set(`${source.bucket}/${source.path}`, source);
+  }
 
   const prefs = await loadPreferences({
     userId: existing.createdBy,
@@ -695,77 +671,67 @@ export async function updateJobAction(formData: FormData) {
     (formData.get("desc_of_improvement") as string | null)?.trim() ??
     (formData.get("desc_of_improv") as string | null)?.trim() ?? "";
 
-  await prisma.job.update({
-    where: { id: targetId },
-    data: {
-      crmNumber,
-      status,
-      jobTypes,
-      customerName: formatted.customerName,
-      customerPhone: formatted.customerPhone,
-      customerEmail: raw.customerEmail ?? undefined,
-      customerAddress: formatted.customerAddress ?? undefined,
-      customerCity: formatted.customerCity,
-      customerState: formatted.customerState,
-      customerZip: formatted.customerZip,
-      legalDescription:
-        formatted.legalDescription ?? raw.legalDescription ?? undefined,
-      subdivision: subdivision ?? undefined,
-      taxFolioNumber: taxFolioNumber ?? undefined,
-      jobValue,
-      roofingJobValue: raw.roofingJobValue,
-      mechanicalJobValue: raw.mechanicalJobValue,
-      electricJobValue: raw.electricalJobValue,
-  
-      roofingDescOfImprov: raw.roofingDescOfImprov,
-      mechanicalDescOfImprov: raw.mechanicalDescOfImprov,
-      electricDescOfImprov: raw.electricalDescOfImprov,
-      description,
-    },
-  });
+  // Reconcile selections atomically; keep existing document IDs and remove only deselected rows.
+  // Clear output references before regeneration so stale PDFs cannot masquerade as current output.
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${targetId} FOR UPDATE`;
+    await tx.job.update({
+      where: { id: targetId },
+      data: {
+        municipality: formData.has("municipality") ? String(formData.get("municipality") ?? "").trim() || null : undefined,
+        crmNumber,
+        status,
+        jobTypes,
+        customerName: formatted.customerName,
+        customerPhone: formatted.customerPhone,
+        customerEmail: raw.customerEmail ?? undefined,
+        customerAddress: formatted.customerAddress ?? undefined,
+        customerCity: formatted.customerCity,
+        customerState: formatted.customerState,
+        customerZip: formatted.customerZip,
+        legalDescription:
+          formatted.legalDescription ?? raw.legalDescription ?? undefined,
+        subdivision: subdivision ?? undefined,
+        taxFolioNumber: taxFolioNumber ?? undefined,
+        jobValue,
+        roofingJobValue: raw.roofingJobValue,
+        mechanicalJobValue: raw.mechanicalJobValue,
+        electricJobValue: raw.electricalJobValue,
+    
+        roofingDescOfImprov: raw.roofingDescOfImprov,
+        mechanicalDescOfImprov: raw.mechanicalDescOfImprov,
+        electricDescOfImprov: raw.electricalDescOfImprov,
+        description,
+      },
+    });
 
-  await prisma.jobDocument.deleteMany({
-    where: { jobId: targetId },
-  });
-  
-  // TEMPLATES
-  for (const path of templatePaths) {
-    const cleanPath = path.replace(/\\/g, "/");
-  
-    const template = await prisma.formTemplate.findFirst({
-      where: { path: cleanPath },
-    });
-  
-    await prisma.jobDocument.create({
-      data: {
-        jobId: targetId,
+    const current = await tx.jobDocument.findMany({ where: { jobId: targetId }, orderBy: { createdAt: "asc" } });
+    const retained = new Set<string>();
+    for (const [reference, source] of sources) {
+      const previous = current.find(document => {
+        if (retained.has(document.id)) return false;
+        try {
+          const old = templateSource(document.templateSourcePath ?? document.templatePath ?? "", existing.company.companyCode);
+          return `${old.bucket}/${old.path}` === reference;
+        } catch { return false; }
+      });
+      const matches = await tx.formTemplate.findMany({ where: templateWhere(source.bucket, source.path) });
+      const template = matches.find(record => record.id === previous?.templateId) ?? (matches.length === 1 ? matches[0] : undefined);
+      const data = {
         templateId: template?.id ?? null,
-        templatePath: cleanPath,
-        templateSourcePath: cleanPath,
-        templateName:
-          template?.name ??
-          cleanPath.split("/").slice(-1)[0] ??
-          cleanPath,
+        templatePath: reference,
+        templateSourcePath: reference,
+        templateName: template?.name ?? source.path.split("/").pop()!,
         templateOutputPath: null,
-      },
-    });
-  }
-  
-  // COMPANY DOCS 
-  for (const path of companyDocumentPaths) {
-    const cleanPath = path.replace(/\\/g, "/");
-  
-    await prisma.jobDocument.create({
-      data: {
-        jobId: targetId,
-        templateId: null,
-        templatePath: cleanPath,
-        templateSourcePath: cleanPath,
-        templateName: cleanPath.split("/").slice(-1)[0] ?? cleanPath,
-        templateOutputPath: null,
-      },
-    });
-  }
+        templateSignedUrl: null,
+      };
+      const document = previous
+        ? await tx.jobDocument.update({ where: { id: previous.id }, data })
+        : await tx.jobDocument.create({ data: { jobId: targetId, ...data } });
+      retained.add(document.id);
+    }
+    await tx.jobDocument.deleteMany({ where: { jobId: targetId, ...(retained.size ? { id: { notIn: [...retained] } } : {}) } });
+  }, { timeout: 20000 });
 
   await generatePreviews(targetId);
   redirect(`/dashboard/jobs/${targetId}/preview`);
@@ -794,28 +760,27 @@ export async function addTemplateAction(jobId: string, path: string) {
 
   if (!allowed) redirect("/dashboard");
 
-  // CLEAN PATH — remove any accidental leading "templates/"
-  const cleanPath = path.replace(/\\/g, "/").replace(/^templates\//, "");
-
-  const template = await prisma.formTemplate.findFirst({
-    where: { path: cleanPath },
+  const source = templateSource(path, existing.company.companyCode);
+  const reference = `${source.bucket}/${source.path}`;
+  const matches = await prisma.formTemplate.findMany({ where: templateWhere(source.bucket, source.path) });
+  const template = matches.length === 1 ? matches[0] : undefined;
+  const created = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${existing.id} FOR UPDATE`;
+    const candidates = await tx.jobDocument.findMany({ where: { jobId: existing.id, OR: [
+      { templateSourcePath: reference }, { templatePath: reference },
+      { templateSourcePath: source.path }, { templatePath: source.path },
+    ] } });
+    const previous = candidates.find(document => {
+      try { const old = templateSource(document.templateSourcePath ?? document.templatePath ?? "", existing.company.companyCode); return `${old.bucket}/${old.path}` === reference; }
+      catch { return false; }
+    });
+    if (previous) return previous;
+    return tx.jobDocument.create({ data: {
+      jobId: existing.id, templateId: template?.id ?? null, templatePath: reference,
+      templateSourcePath: reference, templateName: template?.name ?? source.path.split("/").pop()!, templateOutputPath: null,
+    } });
   });
-
-  const created = await prisma.jobDocument.create({
-    data: {
-      jobId: existing.id,
-      templateId: template?.id ?? null,
-      templatePath: cleanPath,
-      templateName: template?.name ?? cleanPath.split("/").slice(-1)[0] ?? cleanPath,
-      templateSourcePath: cleanPath,
-      templateOutputPath: null,
-    },
-  });
-  return {
-    id: created.id,
-    templatePath: cleanPath,
-    templateName: created.templateName,
-  };
+  return { id: created.id, templatePath: reference, templateName: created.templateName };
 }
 
 /* -----------------------------------------------------------

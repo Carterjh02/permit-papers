@@ -1,50 +1,12 @@
 "use server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { cleanStoragePath, templateSource, downloadTemplate, readPdfFields } from "@/lib/documents/templateStorage";
 
-import { PDFDocument } from "pdf-lib";
-import { supabaseServer } from "@/lib/supabaseServer";
-
-/**
- * Extract all AcroForm field names from a PDF stored in Supabase using a signed URL.
- * Works for both "templates" and "companies" buckets.
- */
 export async function extractPdfFieldsServer(bucket: string, storagePath: string) {
-  // Normalize path: remove bucket prefix if present
-  const cleanPath = storagePath.replace(new RegExp(`^${bucket}/`, "i"), "");
-
-  console.log("[extractPdfFieldsServer]", { bucket, storagePath, cleanPath });
-
-  // Generate signed URL for private buckets
-  const { data: signedUrlData, error: signedUrlError } = await supabaseServer.storage
-    .from(bucket)
-    .createSignedUrl(cleanPath, 60 * 60);
-
-  if (signedUrlError || !signedUrlData?.signedUrl) {
-    console.error("Signed URL generation failed:", signedUrlError);
-    return [];
-  }
-
-  const signedUrl = signedUrlData.signedUrl;
-
-  // Download PDF using signed URL
-  let pdfBytes: ArrayBuffer;
-  try {
-    const res = await fetch(signedUrl);
-    if (!res.ok) throw new Error(`Failed to fetch PDF: ${res.status}`);
-    pdfBytes = await res.arrayBuffer();
-  } catch (err) {
-    console.error("PDF download failed:", err);
-    return [];
-  }
-
-  // Parse PDF fields
-  try {
-    const pdfDoc = await PDFDocument.load(pdfBytes);
-    const form = pdfDoc.getForm();
-    const fields = form.getFields().map((f) => f.getName());
-    console.log("[extractPdfFieldsServer] Extracted fields:", fields);
-    return fields;
-  } catch (err) {
-    console.error("PDF parsing failed:", err);
-    return [];
-  }
+  const session = await getServerSession(authOptions);
+  if (session?.user.role !== "master") throw new Error("Master access required.");
+  if (bucket !== "templates" && bucket !== "companies") throw new Error("Invalid template bucket.");
+  const source = templateSource(storagePath.startsWith(`${bucket}/`) ? storagePath : `${bucket}/${cleanStoragePath(storagePath)}`);
+  return readPdfFields(await downloadTemplate(source.bucket, source.path));
 }

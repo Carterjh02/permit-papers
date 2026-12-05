@@ -3,10 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2, Check, ChevronDown, ChevronRight, FileText, FolderOpen,
-  MapPin, Plus, RefreshCw, Search, Upload, X,
+  MapPin, Plus, RefreshCw, Search, Upload, X, Trash2,
 } from "lucide-react";
 import { listFolder } from "@/lib/supabase/listFolder";
-import { supabaseClient } from "@/lib/supabaseClient";
 import FolderTree, { type FolderNode, type SupabaseFile } from "@/app/components/FolderTree";
 import { extractCountiesFromTree } from "@/lib/filters/extractCounties";
 import { extractCitiesFromTree } from "@/lib/filters/extractCities";
@@ -18,7 +17,8 @@ interface FolderBrowserPanelProps {
   companyCode?: string;
   onClose: () => void;
   onUploadComplete?: (path: string | string[]) => void;
-  onSelectFile: (paths: string[]) => void;
+  onSelectFile: (paths: string[], bucket?: "templates" | "companies") => void;
+  onDeleteComplete?: (paths: string[], folder: boolean) => void;
   defaultTree?: "templates" | "companies";
 }
 
@@ -26,20 +26,21 @@ type BrowserTree = { templates: FolderNode; companies: FolderNode };
 type TreeChoice = "root" | "templates" | "companies";
 
 // Retains the existing bucket-specific recursive folder listing.
-async function buildTree(bucket: "templates" | "companies", path: string): Promise<FolderNode> {
+async function buildTree(bucket: "templates" | "companies", path: string, qualifyFiles: boolean): Promise<FolderNode> {
   const clean = path.replace(/\/+$/, "");
   const { folders, files } = await listFolder(bucket, clean);
   const children = await Promise.all(
     folders
       .filter((folder) => !folder.name.startsWith("."))
-      .map((folder) => buildTree(bucket, clean ? `${clean}/${folder.name}` : folder.name))
+      .filter(folder => bucket !== "companies" || !clean || clean.includes("/") || folder.name === "documents")
+      .map((folder) => buildTree(bucket, clean ? `${clean}/${folder.name}` : folder.name, qualifyFiles))
   );
 
   return {
     name: clean ? clean.split("/").pop()! : bucket === "templates" ? "Templates" : "Companies",
     fullPath: clean,
     folders: children,
-    files: files.filter((file) => !file.name.startsWith(".")),
+    files: files.filter((file) => !file.name.startsWith(".") && (!qualifyFiles || file.name.toLowerCase().endsWith(".pdf")) && (bucket !== "companies" || clean.split("/")[1] === "documents")).map(file => qualifyFiles ? { ...file, path: `${bucket}/${file.path}` } : file),
   };
 }
 
@@ -54,6 +55,7 @@ export default function FolderBrowserPanel({
   onClose,
   onSelectFile,
   onUploadComplete,
+  onDeleteComplete,
   defaultTree,
 }: FolderBrowserPanelProps) {
   const [currentPath, setCurrentPath] = useState(initialPath);
@@ -64,6 +66,23 @@ export default function FolderBrowserPanel({
   const [selectedCounty, setSelectedCounty] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<SupabaseFile[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [operationError, setOperationError] = useState("");
+  const [retryDelete, setRetryDelete] = useState<{ bucket: "templates" | "companies"; paths: string[]; folder: boolean } | null>(null);
+
+  useEffect(() => {
+    if (mode !== "master") return;
+    try {
+      const pending = sessionStorage.getItem("pp-template-delete-retry");
+      if (pending) {
+        const value = JSON.parse(pending);
+        if ((value.bucket === "templates" || value.bucket === "companies") && Array.isArray(value.paths) && value.paths.every((path: unknown) => typeof path === "string") && typeof value.folder === "boolean") {
+          Promise.resolve().then(() => setRetryDelete(value));
+        }
+      }
+    } catch { /* Storage can be disabled by the browser. */ }
+  }, [mode]);
 
   // Templates can be browsed immediately. Company Documents starts collapsed.
   const [templatesExpanded, setTemplatesExpanded] = useState(true);
@@ -75,17 +94,17 @@ export default function FolderBrowserPanel({
     try {
       // Keep the existing storage scopes and selection behavior unchanged.
       const [templatesRoot, companiesRoot] = await Promise.all([
-        buildTree("templates", ""),
-        buildTree("companies", companyCode ? `${companyCode}/documents` : ""),
+        buildTree("templates", "", mode === "job"),
+        buildTree("companies", companyCode ? `${companyCode}/documents` : "", mode === "job"),
       ]);
       setTree({ templates: templatesRoot, companies: companiesRoot });
     } catch (error) {
       console.error("Folder load error:", error);
-      setLoadError("Documents could not be loaded. Try refreshing.");
+      setLoadError(`Documents could not be loaded. ${error instanceof Error ? error.message : "Try refreshing."}`);
     } finally {
       setLoading(false);
     }
-  }, [companyCode]);
+  }, [companyCode, mode]);
 
   // Fetch once on open or company change, not on every county/city selection.
   useEffect(() => {
@@ -94,11 +113,11 @@ export default function FolderBrowserPanel({
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !busy) onClose();
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [onClose]);
+  }, [onClose, busy]);
 
   const counties = useMemo(() => (tree ? extractCountiesFromTree(tree.templates) : []), [tree]);
   const cities = useMemo(
@@ -173,52 +192,82 @@ export default function FolderBrowserPanel({
     setCompaniesExpanded(false);
   }
 
-  // Existing master-folder creation and upload operations are intentionally kept.
+  function chooseTree(choice: TreeChoice, path?: string) {
+    if (busy) return;
+    if (choice !== activeTree) {
+      setSelectedFiles([]);
+      setCurrentPath(path ?? (choice === "companies" && companyCode ? `${companyCode}/documents` : ""));
+    } else if (path !== undefined) setCurrentPath(path);
+    setActiveTree(choice);
+  }
+
+  async function sendUpload(bucket: "templates" | "companies", path: string, file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("bucket", bucket);
+    formData.append("path", path);
+    const response = await fetch("/api/storage/upload", { method: "POST", body: formData });
+    if (response.status === 413) throw new Error("This PDF exceeds the deployment upload limit. Use a smaller PDF or configure a direct-to-storage upload.");
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result?.success) throw new Error(result?.error ?? `Upload failed (HTTP ${response.status}).`);
+  }
+
   const createFolder = async (name: string) => {
-    if (mode !== "master") return;
-    const base = currentPath.replace(/\/+$/, "");
-    const fullPath = (base ? `${base}/${name}` : name) + "/.keep";
-    const { error } = await supabaseClient.storage
-      .from("templates")
-      .upload(fullPath, new Blob([""]));
-    if (error) {
-      console.error("Create folder error:", error);
-      return;
+    if (mode !== "master" || busy || activeTree !== "templates") return;
+    if (/[\\/]/.test(name) || name === "." || name === ".." || name.startsWith(".")) {
+      setOperationError("Enter a valid folder name."); return;
     }
-    await load();
+    setBusy(true); setOperationError(""); setNotice("");
+    try {
+      const path = [currentPath, name, ".keep"].filter(Boolean).join("/");
+      await sendUpload("templates", path, new File([], ".keep"));
+      setNotice("Folder created."); await load();
+    } catch (error) { setOperationError(String(error)); }
+    finally { setBusy(false); }
   };
 
   const handleUpload = async (files: File[]) => {
-    if (mode !== "master") {
-      console.warn("Upload blocked: only master users may upload files.");
-      return;
-    }
-    if (activeTree !== "templates" && activeTree !== "companies") return;
-    const base = currentPath.replace(/\/+$/, "");
-
-    for (const file of files) {
-      const cleanName = file.name.replace(/\\/g, "/");
-      const fullPath = base ? `${base}/${cleanName}` : cleanName;
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("bucket", activeTree);
-      formData.append("path", fullPath);
-      if (activeTree === "companies" && companyCode) {
-        formData.append("companyCode", companyCode);
+    if (mode !== "master" || busy || activeTree === "root") return;
+    setBusy(true); setOperationError(""); setNotice("");
+    const errors: string[] = [];
+    const completed: string[] = [];
+    try {
+      for (const file of files) {
+        const path = [currentPath, file.name].filter(Boolean).join("/");
+        try {
+          await sendUpload(activeTree, path, file);
+          completed.push(`${activeTree}/${path}`);
+        } catch (error) { errors.push(`${file.name}: ${String(error)}`); }
       }
-      const response = await fetch("/api/storage/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        console.error("Upload error:", result.error);
-        continue;
-      }
-      onUploadComplete?.(fullPath);
-    }
-    await load();
+      if (completed.length) onUploadComplete?.(completed);
+      setNotice(`${completed.length} of ${files.length} PDFs uploaded and registered.`);
+      setOperationError(errors.join("\n"));
+      await load();
+    } finally { setBusy(false); }
   };
+
+  async function deleteSelection(folder: boolean, retry = false) {
+    if (mode !== "master" || busy) return;
+    const selection = retry ? retryDelete : activeTree === "root" ? null : {
+      bucket: activeTree, paths: folder ? [currentPath] : selectedFiles.map(file => file.path), folder,
+    };
+    if (!selection || !selection.paths.length || selection.paths.some(path => !path)) return;
+    if (!window.confirm(`Permanently delete ${selection.folder ? "this folder and all its contents" : `${selection.paths.length} selected file(s)`} and their template mappings?\n\n${selection.bucket}:\n${selection.paths.join("\n")}\n\nExisting job references will block deletion.`)) return;
+    setBusy(true); setOperationError(""); setNotice("");
+    try { sessionStorage.setItem("pp-template-delete-retry", JSON.stringify(selection)); } catch { /* Optional retry persistence. */ }
+    try {
+      const response = await fetch("/api/storage/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection) });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.success) throw new Error(result?.error ?? `Deletion failed (HTTP ${response.status}).`);
+      setSelectedFiles([]); setRetryDelete(null);
+      try { sessionStorage.removeItem("pp-template-delete-retry"); } catch { /* Optional retry persistence. */ }
+      if (selection.folder && activeTree === selection.bucket) setCurrentPath(selection.paths[0].split("/").slice(0, -1).join("/"));
+      setNotice(`Deleted ${result.paths.length} storage object(s) and ${result.removedTemplates} template record(s).`);
+      onDeleteComplete?.(selection.paths.map(path => `${selection.bucket}/${path}`), selection.folder);
+      await load();
+    } catch (error) { setOperationError(String(error)); setRetryDelete(selection); }
+    finally { setBusy(false); }
+  }
 
   const showTemplates = mode === "job" || activeTree === "root" || activeTree === "templates";
   const showCompanies = mode === "job" || activeTree === "root" || activeTree === "companies";
@@ -271,15 +320,19 @@ export default function FolderBrowserPanel({
               variant="popup"
               mode={mode}
               expandedPaths={expandedPaths}
-              selectedFiles={selectedFiles}
-              onToggleFile={toggleFileSelection}
+              selectedFiles={mode === "master" && activeTree !== section ? [] : selectedFiles}
+              onToggleFile={(file) => {
+                if (busy) return;
+                if (mode === "master" && section !== activeTree) {
+                  chooseTree(section); setSelectedFiles([file]);
+                } else toggleFileSelection(file);
+              }}
               onSelectFolder={(path) => {
                 if (mode === "master") {
-                  setActiveTree(section);
-                  if (section === "templates" || path !== node.fullPath) setCurrentPath(path);
+                  chooseTree(section, path);
                 }
               }}
-              currentPath={currentPath}
+              currentPath={mode === "master" && activeTree !== section ? undefined : currentPath}
             />
           </div>
         )}
@@ -313,11 +366,11 @@ export default function FolderBrowserPanel({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void load()} title="Refresh folders" aria-label="Refresh folders"
+            <button type="button" disabled={busy} onClick={() => void load()} title="Refresh folders" aria-label="Refresh folders"
               className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--border-color)] text-blue-600 hover:bg-[var(--selected-bg)]">
               <RefreshCw size={19} />
             </button>
-            <button type="button" onClick={onClose} title="Close" aria-label="Close document browser"
+            <button type="button" disabled={busy} onClick={onClose} title="Close" aria-label="Close document browser"
               className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--border-color)] text-[var(--text-color)] hover:bg-[var(--selected-bg)]">
               <X size={20} />
             </button>
@@ -360,8 +413,8 @@ export default function FolderBrowserPanel({
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] px-4 py-3 sm:px-6">
             <div className="inline-flex flex-wrap gap-1 rounded-xl bg-[var(--selected-bg)] p-1">
               {(["root", "templates", "companies"] as const).map((choice) => (
-                <button key={choice} type="button" onClick={() => {
-                  setActiveTree(choice);
+                <button key={choice} type="button" disabled={busy} onClick={() => {
+                  chooseTree(choice);
                   if (choice === "templates") setTemplatesExpanded(true);
                   if (choice === "companies") setCompaniesExpanded(true);
                 }}
@@ -373,14 +426,14 @@ export default function FolderBrowserPanel({
             <div className="flex flex-wrap items-center gap-2">
               <label className={`inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-600 ${activeTree === "root" ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"}`}>
                 <Upload size={16} /> Upload PDF
-                <input type="file" accept="application/pdf" multiple className="sr-only" disabled={activeTree === "root"}
+                <input type="file" accept="application/pdf" multiple className="sr-only" disabled={busy || activeTree === "root"}
                   onChange={(event) => {
                     const files = Array.from(event.target.files ?? []);
                     if (files.length) void handleUpload(files);
                     event.target.value = "";
                   }} />
               </label>
-              <button type="button" disabled={activeTree !== "templates"}
+              <button type="button" disabled={busy || activeTree !== "templates"}
                 onClick={() => {
                   const name = window.prompt("Folder name?");
                   if (name?.trim()) void createFolder(name.trim());
@@ -388,12 +441,20 @@ export default function FolderBrowserPanel({
                 className="inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50">
                 <Plus size={16} /> New Folder
               </button>
+              <button type="button" disabled={busy || activeTree === "root" || !selectedFiles.length} onClick={() => void deleteSelection(false)} className="inline-flex items-center gap-2 rounded-lg border border-red-600 px-3 py-2 text-sm font-bold text-red-600 disabled:opacity-50">
+                <Trash2 size={16} /> Delete Selected
+              </button>
+              <button type="button" disabled={busy || activeTree === "root" || !currentPath || (activeTree === "companies" && !/^[^/]+\/documents\/.+/.test(currentPath))} onClick={() => void deleteSelection(true)} className="rounded-lg border border-red-600 px-3 py-2 text-sm font-bold text-red-600 disabled:opacity-50">Delete Folder</button>
+              {retryDelete && <button type="button" disabled={busy} onClick={() => void deleteSelection(retryDelete.folder, true)} className="text-sm font-bold text-red-600">Retry deletion</button>}
+              <span className="w-full text-xs">Destination: {activeTree}/{currentPath || "(root)"}{busy ? " — Working…" : ""}</span>
             </div>
           </div>
         )}
 
         {/* DOCUMENT TREE */}
         <main className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--selected-bg)] px-3 py-4 sm:px-6">
+          {operationError && <p role="alert" className="whitespace-pre-wrap rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{operationError}</p>}
+          {notice && <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
           {loadError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>}
           {loading || !filtered ? (
             <div className="flex min-h-48 items-center justify-center text-sm text-[var(--text-color)] opacity-70">Loading document folders…</div>
@@ -412,11 +473,11 @@ export default function FolderBrowserPanel({
             {selectedFiles.length === 1 ? "document selected" : "documents selected"}
           </span>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={onClose}
+            <button type="button" disabled={busy} onClick={onClose}
               className="rounded-xl border border-[var(--border-color)] px-4 py-2.5 text-sm font-bold text-[var(--text-color)] hover:bg-[var(--selected-bg)]">Cancel</button>
-            <button type="button" disabled={selectedFiles.length === 0}
+            <button type="button" disabled={busy || selectedFiles.length === 0}
               onClick={() => {
-                onSelectFile(selectedFiles.map((file) => file.path.replace(/\\/g, "/")));
+                onSelectFile(selectedFiles.map((file) => file.path.replace(/\\/g, "/")), mode === "master" && activeTree !== "root" ? activeTree : undefined);
                 onClose();
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">

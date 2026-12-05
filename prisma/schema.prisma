@@ -172,6 +172,7 @@ model Job {
   customerCity    String?
   customerState   String?
   customerZip     String?
+  municipality    String?
 
   legalDescription String?
   lotNumber        String?

@@ -16,16 +16,13 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
   const clean = path.replace(/\/$/, "");
   const prefix = clean === "" ? "" : `${clean}/`;
 
-  const { data, error } = await supabaseServer.storage
-    .from(bucket)
-    .list(prefix, { limit: 1000 });
-
-  if (error) {
-    console.error(`Supabase list error (${bucket}):`, error);
-    return {
-      folders: [] as { name: string }[],
-      files: [] as SupabaseFile[],
-    };
+  const storage = supabaseServer.storage.from(bucket);
+  const data = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data: page, error } = await storage.list(clean, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) throw new Error(`Unable to list ${bucket} documents: ${error.message}`);
+    data.push(...(page ?? []));
+    if (!page || page.length < 100) break;
   }
 
   const folders: { name: string }[] = [];
@@ -35,13 +32,14 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
     if (item.name.startsWith(".")) continue;
 
     // Preserve the existing company-bucket exclusions.
-    if (bucket === "companies" && item.metadata === null) {
+    if (bucket === "companies" && item.id == null && item.metadata == null) {
       if (item.name === "jobs" || item.name === "logos") continue;
     }
 
-    if (item.metadata === null) {
+    if (item.id == null && item.metadata == null) {
+      if (bucket === "companies" && clean && !clean.includes("/") && item.name !== "documents") continue;
       folders.push({ name: item.name });
-    } else {
+    } else if (item.name.toLowerCase().endsWith(".pdf") && (bucket !== "companies" || clean.split("/")[1] === "documents")) {
       files.push({
         name: item.name,
         path: prefix + item.name,

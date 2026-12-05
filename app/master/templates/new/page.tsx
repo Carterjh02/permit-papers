@@ -2,13 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, CloudUpload, FileCheck2, FolderOpen, Layers3 } from "lucide-react";
 import FolderBrowserPanel from "../../../components/FolderBrowserPanel";
 import "../master-templates.css";
 
 export default function NewTemplatePage() {
-  const router = useRouter();
   const [showBrowser, setShowBrowser] = useState(true);
 
   // Keep the existing upload callback and batch-mapping workflow.
@@ -21,10 +19,13 @@ export default function NewTemplatePage() {
     ]);
   };
 
+  const [selectedPaths, setSelectedPaths] = useState<string[] | null>(null);
+  const mappingPaths = selectedPaths ?? uploadedPaths;
+
   const handleBatchMapping = () => {
-    if (uploadedPaths.length === 0) return;
-    const query = uploadedPaths.map((path) => encodeURIComponent(path)).join(",");
-    router.push(`/master/templates/map/batch?paths=${query}`);
+    if (mappingPaths.length === 0) return;
+    const query = new URLSearchParams({ selection: JSON.stringify(mappingPaths) });
+    window.location.assign(`/master/templates/map/batch?${query}`);
   };
 
   return (
@@ -60,7 +61,7 @@ export default function NewTemplatePage() {
               <FolderOpen size={30} aria-hidden="true" />
               <div>
                 <strong>Upload documents</strong>
-                <p>Choose the Templates library and the destination folder. Existing upload and storage behavior is unchanged.</p>
+                <p>Choose the Templates library and the destination folder. PDFs are validated and registered automatically.</p>
               </div>
               <button
                 type="button"
@@ -71,14 +72,14 @@ export default function NewTemplatePage() {
               </button>
             </div>
 
-            {uploadedPaths.length > 0 && (
+            {mappingPaths.length > 0 && (
               <div className="mt-upload-results" aria-live="polite">
                 <div className="mt-upload-results-heading">
-                  <h3>Uploaded This Session ({uploadedPaths.length})</h3>
+                  <h3>{selectedPaths ? "Selected Documents" : "Uploaded This Session"} ({mappingPaths.length})</h3>
                   <span><Layers3 size={17} /> Ready to map</span>
                 </div>
                 <ul>
-                  {uploadedPaths.map((path) => (
+                  {mappingPaths.map((path) => (
                     <li key={path}>
                       <FileCheck2 size={18} aria-hidden="true" />
                       <span>{path}</span>
@@ -91,7 +92,7 @@ export default function NewTemplatePage() {
                     onClick={handleBatchMapping}
                     className="mt-primary-button"
                   >
-                    Map All Templates ({uploadedPaths.length})
+                    Map {selectedPaths ? "Selected" : "All"} Templates ({mappingPaths.length})
                   </button>
                 </div>
               </div>
@@ -106,8 +107,13 @@ export default function NewTemplatePage() {
           initialPath=""
           defaultTree="templates"
           onClose={() => setShowBrowser(false)}
-          onSelectFile={() => {}}
+          onSelectFile={(paths, bucket) => setSelectedPaths(paths.map(path => `${bucket ?? "templates"}/${path}`))}
           onUploadComplete={handleUploadComplete}
+          onDeleteComplete={(paths, folder) => {
+            const keep = (item: string) => !paths.some(path => folder ? item.startsWith(path + "/") : item === path);
+            setUploadedPaths(previous => previous.filter(keep));
+            setSelectedPaths(previous => previous?.filter(keep) ?? null);
+          }}
         />
       )}
     </div>

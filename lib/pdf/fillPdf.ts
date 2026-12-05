@@ -4,7 +4,7 @@ import {
   StandardFonts,
 } from "pdf-lib";
 
-import { AutoMappedField } from "@/lib/mapping/autoMapping";
+import { autoMapField, type AutoMappedField } from "@/lib/mapping/autoMapping";
 import { parseLegalDescription } from "@/lib/utils/parseLegalDescription";
 
 import {
@@ -23,6 +23,7 @@ import {
 interface FillPdfOptions {
   templateBuffer: Buffer;
   autoMapped: AutoMappedField[];
+  fieldMappings?: Record<string, string>;
   company: Record<string, unknown>;
   job: Record<string, unknown>;
   formattingPrefs: FormattingPreferences;
@@ -33,26 +34,101 @@ function normalize(name: string | null | undefined): string {
   return String(name).trim().toLowerCase();
 }
 
-/**
- * Extract base name + optional suffix (#1, #2, etc.)
- * Example:
- *   "customer_address_street#2" → { base: "customer_address_street", suffix: "2" }
- *   "customer_address_street"   → { base: "customer_address_street", suffix: null }
- */
+// The canonical allowlist is also the authority for repeat suffix resolution.
+const allowedKeys = new Set([
+  // Company
+  "company_contact_full",
+  "company_name",
+  "company_license",
+  "company_tax_id",
+  "qualifier_name",
+  "company_contact",
+  "company_phone",
+  "company_email",
+  "company_name_address",
+  "company_address_full",
+  "company_address_city_state_zip",
+  "company_suite",
+  "company_address_street",
+  "company_address_city",
+  "company_address_state",
+  "company_address_zip",
+  "company_address_city_state_zip",
+  "desc_of_improvement",
+  "desc_of_improv",
+  "roofing_license_number",
+  "roofing_qualifier_name",
+  "roofing_desc_of_improv",
+  "roofing_business_tax_receipt",
+  "mech_license_number",
+  "mech_qualifier_name",
+  "mech_desc_of_improv",
+  "elec_license_number",
+  "elec_qualifier_name",
+  "elec_desc_of_improv",
+  "cc_name",
+  "cc_phone",
+  "cc_email",
+
+  // Customer / Job
+  "customer_name",
+  "customer_phone",
+  "customer_phone1",
+  "customer_phone2",
+  "customer_email",
+  "customer_name_address",
+  "customer_address_full",
+  "customer_address_street",
+  "customer_address_city",
+  "customer_address_state",
+  "customer_address_zip",
+  "customer_tax_folio",
+  "job_price",
+  "roofing_job_price",
+  "mech_job_price",
+  "elec_job_price",
+  "legal_description",
+
+  // Legal description boxes
+  ...Array.from({ length: 20 }, (_, i) => `customer_tax_folio${i + 1}`),
+
+  // Abbreviation dictionary fields
+  "lot",
+  "block",
+  "bldg",
+  "unit",
+  "tract",
+  "parcel",
+  "sec",
+  "twp",
+  "rng",
+  "folio",
+]);
+
+/** Resolve only known keys; preserve numbered phone/folio segments before repeats. */
 function splitFieldName(name: string) {
   const normalized = normalize(name);
+  if (allowedKeys.has(normalized)) return { base: normalized, suffix: null };
 
-  const parts = normalized.split("#");
-  const base = parts[0];
-  const suffix = parts.length > 1 ? parts[1] : null;
+  const hash = normalized.match(/^(.+)#(\d+)$/);
+  if (hash && allowedKeys.has(hash[1])) {
+    return { base: hash[1], suffix: hash[2] };
+  }
 
-  return { base, suffix };
+  const bare = normalized.match(/^(.+?)(\d+)$/);
+  if (bare && allowedKeys.has(bare[1]) &&
+      bare[1] !== "customer_phone" && bare[1] !== "customer_tax_folio") {
+    return { base: bare[1], suffix: bare[2] };
+  }
+  // Never strip arbitrary suffixes or guess unknown segmented identifiers.
+  return { base: normalized, suffix: null };
 }
 
 
 export async function fillPdf({
   templateBuffer,
   autoMapped,
+  fieldMappings = {},
   company,
   job,
   formattingPrefs,
@@ -82,12 +158,29 @@ export async function fillPdf({
   const fieldMetaMap = analyzeFields(form.getFields());
   const shrinker = createShrinker(pdfDoc, baseFont, fieldMetaMap);
 
+  // Resolve saved text mappings to canonical names without renaming the actual PDF fields.
+  // Legacy mapping UI stored these four aliases; keep them compatible.
+  const legacyAliases: Record<string, string> = {
+    phone: "company_phone", email: "company_email", address_full: "company_address_full",
+    customer_adddress_zip: "customer_address_zip",
+    "job.customername": "customer_name", "job.customerphone": "customer_phone",
+    "job.customeremail": "customer_email", "job.customeraddress": "customer_address_street",
+    "job.customercity": "customer_address_city", "job.customerstate": "customer_address_state",
+    "job.customerzip": "customer_address_zip", "job.jobvalue": "job_price",
+    "job.legaldescription": "legal_description", "job.taxfolionumber": "customer_tax_folio",
+    "company.name": "company_name", "company.phone": "company_phone", "company.email": "company_email",
+    "company.licensenumber": "company_license", "company.qualifiername": "qualifier_name",
+    "company.address": "company_address_full",
+  };
   const pdfFields = form.getFields().map((f) => {
-    const fullName = normalize(f.getName());
+    const explicit = Object.prototype.hasOwnProperty.call(fieldMappings, f.getName()) ? normalize(fieldMappings[f.getName()]) : "";
+    const originalName = normalize(f.getName());
+    const fullName = normalize(explicit ? (legacyAliases[explicit] ?? explicit) : originalName);
     const { base, suffix } = splitFieldName(fullName);
   
     return {
       raw: f,
+      originalName,
       fullName,
       baseName: base,
       suffix,
@@ -138,96 +231,43 @@ export async function fillPdf({
   const companyIndexed = company as Record<string, unknown>;
   const jobIndexed = job as Record<string, unknown>;
 
-  // ============================================================
-  // 3. Allowed Keys
-  // ============================================================
-  const allowedKeys = new Set([
-    // Company
-    "company_contact_full",
-    "company_name",
-    "company_license",
-    "company_tax_id",
-    "qualifier_name",
-    "company_contact",
-    "company_phone",
-    "company_email",
-    "company_name_address",
-    "company_address_full",
-    "company_address_city_state_zip",
-    "company_suite",
-    "company_address_street",
-    "company_address_city",
-    "company_address_state",
-    "company_address_zip",
-    "company_address_city_state_zip",
-    "desc_of_improvement",
-    "desc_of_improv",
-    "roofing_license_number",
-    "roofing_qualifier_name",
-    "roofing_desc_of_improv",
-    "roofing_business_tax_receipt",
-    "mech_license_number",
-    "mech_qualifier_name",
-    "mech_desc_of_improv",
-    "elec_license_number",
-    "elec_qualifier_name",
-    "elec_desc_of_improv",
-    "cc_name",
-    "cc_phone",
-    "cc_email",
-
-    // Customer / Job
-    "customer_name",
-    "customer_phone",
-    "customer_phone1",
-    "customer_phone2",
-    "customer_email",
-    "customer_name_address",
-    "customer_address_full",
-    "customer_address_street",
-    "customer_address_city",
-    "customer_address_state",
-    "customer_address_zip",
-    "customer_tax_folio",
-    "job_price",
-    "roofing_job_price",
-    "mech_job_price",
-    "elec_job_price",
-    "legal_description",
-
-    // Legal description boxes
-    ...Array.from({ length: 20 }, (_, i) => `customer_tax_folio${i + 1}`),
-
-    // Abbreviation dictionary fields
-    "lot",
-    "block",
-    "bldg",
-    "unit",
-    "tract",
-    "parcel",
-    "sec",
-    "twp",
-    "rng",
-    "folio",
-  ]);
-
-  function getAllFields(baseName: string) {
-    const n = normalize(baseName);
-    return pdfFields
-      .filter((f) => f.baseName === n)
-      .map((f) => f.raw);
+  // Invalid historical mapping entries must not break already-canonical PDFs.
+  // Otherwise expose an invalid mapping as a generation failure rather than a blank field.
+  for (const field of pdfFields) {
+    if (!(field.raw instanceof PDFTextField) || !Object.prototype.hasOwnProperty.call(fieldMappings, field.raw.getName()) ||
+        !normalize(fieldMappings[field.raw.getName()]) || allowedKeys.has(field.baseName)) continue;
+    const original = splitFieldName(field.originalName);
+    if (!allowedKeys.has(original.base)) throw new Error(`Unsupported canonical field mapping for ${field.raw.getName()}: ${field.baseName}`);
+    console.warn("Ignoring unsupported mapping for existing canonical field", field.raw.getName());
+    field.fullName = field.originalName;
+    field.baseName = original.base;
+    field.suffix = original.suffix;
   }
 
-  // ============================================================
-  // 4. AUTO-MAPPED FIELDS (simple fields use formatted values)
-  // ============================================================
+  // Resolve auto-mapping using the same canonical names as the strict pass.
+  // Keep the physical PDF names intact so each independent field keeps its own geometry.
+  const activeKeys = new Set(pdfFields.map(field => field.baseName));
+  const canonicalMappings = new Map<string, AutoMappedField>();
   for (const mapping of autoMapped) {
-    const normalized = normalize(mapping.fieldName);
-    if (!allowedKeys.has(normalized)) continue;
+    const original = normalize(mapping.fieldName);
+    const { base } = splitFieldName(original);
+    if (!allowedKeys.has(base) || !activeKeys.has(base)) continue;
+    // Rebuild source/key for suffix aliases; keep the original mapping for exact keys.
+    const canonical = original === base ? mapping : autoMapField(base);
+    if (canonical && (original === base || !canonicalMappings.has(base))) canonicalMappings.set(base, canonical);
+  }
+  // A repeat-only template or an explicitly mapped field may have no unsuffixed
+  // auto-mapping entry. Derive its mapping from the resolved canonical key.
+  for (const key of activeKeys) {
+    if (!allowedKeys.has(key) || canonicalMappings.has(key)) continue;
+    const mapping = autoMapField(key);
+    if (mapping) canonicalMappings.set(key, mapping);
+  }
 
-    const fields = getAllFields(normalized);
-    if (fields.length === 0) continue;
-
+  // Preserve the existing auto-pass as a value fallback, but size only the final
+  // value. The strict/compound pass below still has the same precedence as before.
+  const autoValues = new Map<string, string>();
+  for (const [normalized, mapping] of canonicalMappings) {
     let value = "";
 
     if (mapping.source === "company") {
@@ -255,14 +295,7 @@ export async function fillPdf({
       );
     }
 
-    if (!value) continue;
-
-    for (const field of fields) {
-      if (field instanceof PDFTextField) {
-        // independent widget sizing
-        await shrinker(field, value);
-      }
-    }
+    if (value) autoValues.set(normalized, value);
   }
 
   // ============================================================
@@ -511,8 +544,9 @@ export async function fillPdf({
       }
     }
     
+    if (value == null || value === "") value = autoValues.get(normalizedName);
     if (value == null || value === "") continue;
-    
+
     if (field instanceof PDFTextField) {
       await shrinker(field, String(value));
     }
