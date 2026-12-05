@@ -49,6 +49,8 @@ export async function POST(req: Request) {
       if (error || !data?.signedUrl) parsed.sketchWarning = "Sketch uploaded but could not be opened. Check storage configuration.";
       else { sketchPath = path; sketchUrl = data.signedUrl; }
     }
+    if (county.toLowerCase() === "palmbeach" && !parsed.street) return NextResponse.json({ error: "Palm Beach did not return a property location address." }, { status: 502 });
+    if (typeof parsed.yearBuilt !== "number" || !Number.isInteger(parsed.yearBuilt) || parsed.yearBuilt < 1000 || parsed.yearBuilt > new Date().getFullYear() + 1) delete parsed.yearBuilt;
     parsed.city ??= city;
     parsed.zip ??= zip.slice(0,5);
     // Keep the existing immediate PA persistence behavior. The form can then be edited and saved normally.
@@ -56,7 +58,7 @@ export async function POST(req: Request) {
       customerName: parsed.ownerName ?? undefined, customerAddress: parsed.street ?? undefined,
       customerCity: parsed.city, customerState: "FL", customerZip: parsed.zip,
       taxFolioNumber: parsed.folio ?? undefined, legalDescription: parsed.legalDescription ?? undefined,
-      municipality: parsed.municipality ?? null, paSketchPath: sketchPath,
+      municipality: parsed.municipality ?? null, yearBuilt: parsed.yearBuilt ?? null, paSketchPath: sketchPath,
     }});
     return NextResponse.json({ county, parsed, sketchUrl });
   } catch (error) {

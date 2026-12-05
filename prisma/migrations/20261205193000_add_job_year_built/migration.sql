@@ -1,0 +1,1 @@
+ALTER TABLE public."Job" ADD COLUMN IF NOT EXISTS "yearBuilt" INTEGER;

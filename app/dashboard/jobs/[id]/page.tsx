@@ -53,6 +53,7 @@ export default async function JobEditPage({ params }: PageProps) {
 
   const initialJob = {
     municipality: job.municipality,
+    yearBuilt: job.yearBuilt,
     sketchUrl: freshSketchUrl,
     customerName: job.customerName,
     customerPhone: job.customerPhone,

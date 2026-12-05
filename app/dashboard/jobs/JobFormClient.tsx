@@ -28,6 +28,7 @@ type JobFormState = {
   customer_tax_folio: string;
   legal_description: string;
   municipality: string;
+  yearBuilt: string;
 };
 
 const EditableField = ({
@@ -94,6 +95,7 @@ interface JobFormClientProps {
   companyCode: string;
   initialJob?: {
     municipality?: string | null;
+    yearBuilt?: number | null;
     sketchUrl?: string | null;
     customerName?: string | null;
     customerPhone?: string | null;
@@ -282,6 +284,7 @@ const finalizePrice = (value: string) => {
       const updated = { ...prev };
   
       updated.municipality = pa.municipality ?? "";
+      updated.yearBuilt = pa.yearBuilt == null ? "" : String(pa.yearBuilt);
       // Owner Name
       if (pa.ownerName) {
         updated.customer_name = pa.ownerName;
@@ -463,6 +466,7 @@ const finalizePrice = (value: string) => {
     customer_tax_folio: initialJob?.taxFolioNumber ?? "",
     legal_description: initialJob?.legalDescription ?? "",
     municipality: initialJob?.municipality ?? "",
+    yearBuilt: initialJob?.yearBuilt == null ? "" : String(initialJob.yearBuilt),
   });
 
   /* ---------------------------------------------------------
@@ -634,7 +638,7 @@ return (
     --------------------------------------------------------- */}
     {showOcrModal && ocrParsed && (
   <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-[var(--card-bg)] p-[var(--section-gap)] rounded shadow-xl w-[500px] space-y-[var(--block-gap)] border border-[var(--border-color)]">
+    <div className="bg-[var(--card-bg)] p-[var(--section-gap)] rounded shadow-xl w-[500px] max-w-[95vw] max-h-[90vh] overflow-y-auto space-y-[var(--block-gap)] border border-[var(--border-color)]">
       <h2 className="text-lg font-semibold text-[var(--text-color)]">
         Confirm Extracted Information
       </h2>
@@ -780,7 +784,7 @@ return (
     --------------------------------------------------------- */}
     {showPaConfirm && paResult && (
   <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-    <div className="bg-[var(--card-bg)] p-[var(--section-gap)] rounded shadow-xl w-[500px] space-y-[var(--block-gap)] border border-[var(--border-color)]">
+    <div className="bg-[var(--card-bg)] p-[var(--section-gap)] rounded shadow-xl w-[500px] max-w-[95vw] max-h-[90vh] overflow-y-auto space-y-[var(--block-gap)] border border-[var(--border-color)]">
       <h2 className="text-lg font-semibold text-[var(--text-color)]">
         Confirm Property Appraiser Data
       </h2>
@@ -831,6 +835,8 @@ return (
         />
       </div>
 
+      <div className="text-sm">Year Built: {paResult.yearBuilt ?? "Not returned"}</div>
+      {paResult.addressWarning && <p role="status" className="text-sm text-amber-700">{paResult.addressWarning}</p>}
       <div className="text-sm">Municipality: {paResult.municipality ?? "Not returned"}</div>
       {sketchWarning && <p role="status" className="text-sm text-amber-700">{sketchWarning}</p>}
       <div className="flex justify-end gap-3 pt-[var(--section-gap)]">
@@ -1041,6 +1047,11 @@ return (
             <span>Municipality</span>
             <input className="pp-input" name="municipality" value={form.municipality}
               onChange={(event) => setForm((previous) => ({ ...previous, municipality: event.target.value }))} />
+          </label>
+          <label className="pp-field pp-section-gap">
+            <span>Year Built</span>
+            <input className="pp-input" name="yearBuilt" type="number" min={1000} max={new Date().getFullYear() + 1} step={1} value={form.yearBuilt}
+              onChange={(event) => setForm((previous) => ({ ...previous, yearBuilt: event.target.value }))} />
           </label>
           <label className="pp-field pp-section-gap">
             <span>Legal Description</span>

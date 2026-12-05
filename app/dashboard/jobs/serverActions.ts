@@ -671,6 +671,12 @@ export async function updateJobAction(formData: FormData) {
     (formData.get("desc_of_improvement") as string | null)?.trim() ??
     (formData.get("desc_of_improv") as string | null)?.trim() ?? "";
 
+  const rawYearBuilt = String(formData.get("yearBuilt") ?? "").trim();
+  if (rawYearBuilt && (!/^\d{4}$/.test(rawYearBuilt) || Number(rawYearBuilt) < 1000 || Number(rawYearBuilt) > new Date().getFullYear() + 1)) {
+    throw new Error("Enter a valid four-digit year built.");
+  }
+  const yearBuilt = formData.has("yearBuilt") ? (rawYearBuilt ? Number(rawYearBuilt) : null) : undefined;
+
   // Reconcile selections atomically; keep existing document IDs and remove only deselected rows.
   // Clear output references before regeneration so stale PDFs cannot masquerade as current output.
   await prisma.$transaction(async tx => {
@@ -678,6 +684,7 @@ export async function updateJobAction(formData: FormData) {
     await tx.job.update({
       where: { id: targetId },
       data: {
+        yearBuilt,
         municipality: formData.has("municipality") ? String(formData.get("municipality") ?? "").trim() || null : undefined,
         crmNumber,
         status,
