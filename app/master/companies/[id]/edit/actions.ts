@@ -155,6 +155,7 @@ export async function updateCompanyAction(formData: FormData) {
     existingCompanyCode !== formatted.companyCode;
 
   if (codeChanged) {
+    if (await prisma.companyDocumentRequest.count({where: {companyId}})) throw new Error("Company code cannot change while document requests or approved versions exist. A storage migration is required.");
     await migrateCompanyStorage(existingCompanyCode, formatted.companyCode!);
   }
 

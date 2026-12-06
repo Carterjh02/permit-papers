@@ -23,6 +23,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
   })) return NextResponse.json({ error: "Invalid mappings payload." }, { status: 400 });
   const template = await prisma.formTemplate.findUnique({ where: { id } });
   if (!template) return NextResponse.json({ error: "Template not found." }, { status: 404 });
+  if (template.approvalStatus) return NextResponse.json({error: "Approved or archived versions are immutable. Submit a revision instead."}, {status: 409});
   const mappings = new Map<string, string>();
   for (const row of body.mappings as { pdfFieldName: string; mappedTo: string }[]) {
     if (row.mappedTo.trim()) mappings.set(row.pdfFieldName, row.mappedTo.trim());

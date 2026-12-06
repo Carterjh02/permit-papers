@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
@@ -9,7 +11,10 @@ import { FormattingPreferences } from "@/lib/utils/formatters";
 
 export async function POST(req: Request) {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) return NextResponse.json({error: "Sign in required."}, {status: 401});
     const { jobId, templateId } = await req.json();
+    if (typeof jobId !== "string" || typeof templateId !== "string") return NextResponse.json({error: "Invalid job or template."}, {status: 400});
 
     const job = await prisma.job.findUnique({
       where: { id: jobId },
@@ -20,6 +25,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Job not found" }, { status: 404 });
     }
 
+    if (session.user.role !== "master" && session.user.companyId !== job.companyId) return NextResponse.json({error: "Forbidden."}, {status: 403});
     const template = await prisma.formTemplate.findUnique({
       where: { id: templateId },
     });
@@ -28,6 +34,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Template not found" }, { status: 404 });
     }
 
+    if (template.companyCode || template.companyOwnerId || template.documentFormat !== "PDF" || /^(companies\/|[^/]+\/documents\/)/.test(template.path)) return NextResponse.json({error: "Use the current job editor for company documents."}, {status: 403});
     const storagePath = template.storagePath ?? "";
     if (!storagePath) {
       return NextResponse.json(

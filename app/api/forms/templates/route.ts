@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getToken, type GetTokenParams } from "next-auth/jwt";
@@ -16,6 +18,7 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json();
+  if (typeof body.path !== "string" || /^(companies\/|[^/]+\/documents\/)/.test(body.path)) return NextResponse.json({error: "Use Document Requests for company documents."}, {status: 400});
 
   const template = await prisma.formTemplate.create({
     data: {
@@ -35,6 +38,9 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
+  const session = await getServerSession(authOptions);
+  if (session?.user.role !== "master") return NextResponse.json({error: "Master access required."}, {status: 403});
+
   const templates = await prisma.formTemplate.findMany({
     orderBy: { county: "asc" },
   });

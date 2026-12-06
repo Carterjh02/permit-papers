@@ -19,7 +19,7 @@ export default function JobFormsPage() {
     const load = async () => {
       const res = await fetch("/api/forms/templates");
       const data = await res.json();
-      setTemplates(data.templates || []);
+      setTemplates(Array.isArray(data) ? data : data.templates || []);
       setLoading(false);
     };
 

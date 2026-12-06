@@ -43,6 +43,7 @@ export async function POST(req: Request) {
     } : templateWhere(bucket, path));
     const records = await prisma.formTemplate.findMany({ where: { OR: clauses }, select: { id: true } });
     const ids = records.map(record => record.id);
+    if (await prisma.companyDocumentRequest.count({where: {OR: [{approvedTemplateId: {in: ids}}, {revisionOfId: {in: ids}}]}})) return NextResponse.json({error: "Deletion blocked: a document request or approved version references this file."}, {status: 409});
     const references: Prisma.JobDocumentWhereInput[] = [{ templateId: { in: ids } }];
     for (const path of roots) {
       for (const variant of [path, `${bucket}/${path}`]) {

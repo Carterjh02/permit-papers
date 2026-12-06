@@ -23,10 +23,11 @@ const links = [
   { label: "Companies", href: "/master/companies", icon: Building2 },
   { label: "Users", href: "/master/users", icon: UsersRound },
   { label: "Templates", href: "/master/templates", icon: FileText },
+  { label: "Requests", href: "/master/document-requests", icon: Bell },
   { label: "Settings", href: "/master/settings", icon: Settings },
 ];
 
-export default function MasterNav({ displayName }: { displayName: string }) {
+export default function MasterNav({ displayName, requestCount }: { displayName: string; requestCount: number }) {
   const pathname = usePathname();
 
   // Synchronize only with browser storage. No render-state update in an effect.
@@ -106,15 +107,10 @@ export default function MasterNav({ displayName }: { displayName: string }) {
             <Moon size={21} className="master-theme-moon" />
           </button>
 
-          <button
-            type="button"
-            className="master-icon-button"
-            disabled
-            aria-label="Notifications not available yet"
-            title="Notifications coming soon"
-          >
+          <Link href="/master/document-requests" className="master-icon-button relative" aria-label={`Document Requests (${requestCount} new)`} title="Document Requests">
             <Bell size={21} />
-          </button>
+            {requestCount > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-xs text-white">{requestCount}</span>}
+          </Link>
 
           <details className="master-user-picker">
             <summary>

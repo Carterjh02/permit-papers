@@ -22,6 +22,7 @@ export async function GET(req: Request) {
 
   if (!job) return new NextResponse("Job not found", { status: 404 });
 
+  if (token.role !== "master" && token.companyId !== job.companyId) return new NextResponse("Forbidden", {status: 403});
   return NextResponse.json({
     contractor: {
       name: job.company.name,

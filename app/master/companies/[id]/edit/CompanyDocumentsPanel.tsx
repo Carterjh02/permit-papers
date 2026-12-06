@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CloudUpload, FileCheck2 } from "lucide-react";
+import Link from "next/link";
 import FolderBrowserPanel from "@/app/components/FolderBrowserPanel";
 
 export default function CompanyDocumentsPanel({
@@ -38,6 +39,7 @@ export default function CompanyDocumentsPanel({
 
   return (
     <div className="mc-documents-widget">
+      <Link href={`/master/document-requests?companyCode=${encodeURIComponent(companyCode)}`} className="inline-block rounded bg-blue-700 px-4 py-2 text-white">Review requests / upload company document</Link>
 
       {/* ======================================================
           OPEN DOCUMENT MANAGER
@@ -59,7 +61,7 @@ export default function CompanyDocumentsPanel({
         </strong>
 
         <span>
-          Browse, select, or upload company files
+          Browse existing company files
         </span>
       </button>
 

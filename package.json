@@ -39,7 +39,10 @@
     "use-image": "^1.1.4",
     "ws": "^8.21.3",
     "zod": "^4.4.3",
-    "zustand": "^5.0.14"
+    "zustand": "^5.0.14",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.1",
+    "@xmldom/xmldom": "0.9.8"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { cleanStoragePath, templateSource, readPdfFields, registerTemplate, downloadTemplate } from "@/lib/documents/templateStorage";
-import { prisma } from "@/lib/prisma";
+import { cleanStoragePath, readPdfFields, registerTemplate, downloadTemplate } from "@/lib/documents/templateStorage";
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
@@ -14,10 +13,7 @@ export async function POST(req: Request) {
     const bucket = form.get("bucket");
     if (!(file instanceof File) || (bucket !== "templates" && bucket !== "companies")) throw new Error("Invalid file or bucket.");
     const path = cleanStoragePath(String(form.get("path") ?? ""));
-    if (bucket === "companies") {
-      templateSource(`companies/${path}`);
-      if (!await prisma.company.findFirst({ where: { companyCode: path.split("/")[0] } })) throw new Error("Unknown company.");
-    }
+    if (bucket === "companies") return NextResponse.json({ error: "Company uploads must use Document Requests (direct master upload)." }, { status: 400 });
     const folder = bucket === "templates" && path.endsWith("/.keep") && file.size === 0;
     if (!folder && !path.toLowerCase().endsWith(".pdf")) throw new Error("Only PDF files are supported.");
     const bytes = Buffer.from(await file.arrayBuffer());

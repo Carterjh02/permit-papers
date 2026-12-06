@@ -1,6 +1,9 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
+import { templateSource } from "@/lib/documents/templateStorage";
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
 import {
@@ -14,7 +17,10 @@ import { parseLegalDescription } from "@/lib/utils/parseLegalDescription";
 type AnyRecord = Record<string, unknown>;
 
 export async function POST(req: Request) {
-  const { jobId, templatePath } = await req.json();
+  const session = await getServerSession(authOptions);
+  if (!session?.user) return NextResponse.json({error: "Sign in required."}, {status: 401});
+  const { jobId, templatePath, templateId } = await req.json();
+  if (typeof jobId !== "string" || (typeof templatePath !== "string" && typeof templateId !== "string")) return NextResponse.json({error: "Invalid job or template."}, {status: 400});
 
   const job = await prisma.job.findUnique({
     where: { id: jobId },
@@ -25,23 +31,26 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
 
+  if (session.user.role !== "master" && session.user.companyId !== job.companyId) return NextResponse.json({error: "Forbidden."}, {status: 403});
   const company = job.company;
 
   const template = await prisma.formTemplate.findFirst({
-    where: { path: templatePath },
+    where: { ...(typeof templateId === "string" ? {id: templateId} : {path: templatePath}), companyCode: null, companyOwnerId: null, documentFormat: "PDF" },
   });
 
   if (!template) {
     return NextResponse.json({ error: "Template not found" }, { status: 404 });
   }
 
+  const source = templateSource(template.path);
+  if (source.bucket !== "templates" || !source.path.toLowerCase().endsWith(".pdf")) return NextResponse.json({error: "Use the current job editor for company documents."}, {status: 403});
   const mappings = await prisma.formFieldMapping.findMany({
     where: { templateId: template.id },
   });
 
   const { data: fileData, error: downloadError } = await supabaseServer.storage
     .from("templates")
-    .download(template.path);
+    .download(source.path);
 
   if (downloadError || !fileData) {
     return NextResponse.json(
@@ -135,7 +144,7 @@ export async function POST(req: Request) {
 
   const safeCompany = company.companyCode.replace(/[^a-zA-Z0-9-_ ]/g, "");
   const jobNumber = job.jobNumber;
-  const fileName = template.name;
+  const fileName = template.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const outputPath = `${safeCompany}/jobs/${jobNumber}/${fileName}`;
 
   const { error: uploadError } = await supabaseServer.storage

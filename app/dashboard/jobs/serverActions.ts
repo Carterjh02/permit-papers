@@ -2,16 +2,19 @@
 
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
-import { downloadTemplate, readPdfFields, templateSource, templateWhere } from "@/lib/documents/templateStorage";
-import { autoMapFields } from "@/lib/mapping/autoMapping";
-import { fillPdf } from "@/lib/pdf/fillPdf";
+import { downloadTemplate, templateSource, templateWhere } from "@/lib/documents/templateStorage";
+import { generateDocument } from "@/lib/documents/generateDocument";
+import { canonicalData } from "@/lib/documents/canonicalData";
+import { eligibilityInclude, selectEligible } from "@/lib/documents/documentAccess";
+import { requirePrivateCompanyStorage } from "@/lib/documents/privateStorage";
+import { XLSX_MIME } from "@/lib/documents/excel";
 import { uploadPdf } from "@/lib/uploadPdf";
 import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { redirect, notFound } from "next/navigation";
 import { formatJobFields, formatCompanyFields, CompanyFields } from "@/lib/utils/formatters";
-import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
+import { parseCustomerSnippet } from "@/lib/customerSnippet";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
 import { FormattingPreferences } from "@/lib/utils/formatters";
 import { ParsedPAData } from "@/lib/propertyAppraiser/types";
@@ -29,7 +32,7 @@ export async function generatePreviews(jobId: string) {
   if (!job) throw new Error("Job not found.");
 
   const session = await getServerSession(authOptions);
-  if (!session || !(session.user.role === "master" || session.user.companyId === job.companyId || session.user.activeCompanyId === job.companyId)) throw new Error("Forbidden.");
+  if (!session || !(session.user.role === "master" || session.user.companyId === job.companyId)) throw new Error("Forbidden.");
   const companyCode = job.company.companyCode;
   const jobNumber = job.jobNumber;
 
@@ -38,14 +41,15 @@ export async function generatePreviews(jobId: string) {
       const sourceReference = doc.templateSourcePath ?? doc.templatePath;
       if (!sourceReference) throw new Error("Document source path is missing.");
       const { bucket, path } = templateSource(sourceReference, companyCode);
+      await prisma.jobDocument.update({where: {id: doc.id}, data: {generationStatus: "GENERATING", generationError: null, templateOutputPath: null, templateSignedUrl: null}});
+      const records = await prisma.formTemplate.findMany({ where: templateWhere(bucket, path), include: eligibilityInclude(job.companyId) });
+      const template = selectEligible(records, bucket, path, job.company, doc.templateId);
+      if (records.length > 1 && !template) throw new Error("Multiple template records match the source; resolve duplicate metadata.");
       const buffer = await downloadTemplate(bucket, path);
-      // Read the actual PDF, not potentially stale field metadata.
-      const fieldNames = await readPdfFields(buffer);
-      const records = await prisma.formTemplate.findMany({ where: templateWhere(bucket, path), include: { mappings: true } });
-      const template = records.find(record => record.id === doc.templateId) ?? (records.length === 1 ? records[0] : undefined);
-      if (records.length > 1 && !template) throw new Error("Multiple template records match the source PDF; resolve duplicate metadata.");
-      const fieldMappings = Object.fromEntries((template?.mappings ?? []).map(mapping => [mapping.pdfFieldName, mapping.mappedTo]));
-      const autoMapped = autoMapFields(fieldNames);
+      const format = template?.documentFormat ?? "PDF";
+      if (template?.companyOwnerId) await requirePrivateCompanyStorage();
+      const values = canonicalData(job, job.company);
+      const mappings = format === "XLSX" ? template?.excelMappings : (template?.mappings ?? []).map(mapping => ({targetType: "pdfField", field: mapping.pdfFieldName, canonicalKey: mapping.mappedTo}));
 
       // Load formatting preferences for this company
       const prefs = await loadPreferences({
@@ -103,6 +107,11 @@ export async function generatePreviews(jobId: string) {
           .filter(Boolean)
           .join(", "),
         desc_of_improv: formattedCompany.descOfImprov ?? "",
+        roofing_license_number: values.roofing_license_number, roofing_qualifier_name: values.roofing_qualifier_name,
+        roofing_desc_of_improv: values.roofing_desc_of_improv, roofing_business_tax_receipt: values.roofing_business_tax_receipt,
+        mech_license_number: values.mech_license_number, mech_qualifier_name: values.mech_qualifier_name, mech_desc_of_improv: values.mech_desc_of_improv,
+        elec_license_number: values.elec_license_number, elec_qualifier_name: values.elec_qualifier_name, elec_desc_of_improv: values.elec_desc_of_improv,
+        cc_name: values.cc_name, cc_phone: values.cc_phone, cc_email: values.cc_email, company_contact: values.company_contact,
       };
   
       const jobData = {
@@ -145,36 +154,26 @@ export async function generatePreviews(jobId: string) {
               : "",
           
         job_number: job.jobNumber ?? "",
+        crm_number: values.crm_number, municipality: values.municipality, year_built: values.year_built,
+        job_type: values.job_type, customer_address_city_state_zip: values.customer_address_city_state_zip,
+        customer_address_city_zip: values.customer_address_city_zip,
         desc_of_improv: job.description ?? "",
       };
 
-      // 4. Fill PDF
-      const filled = await fillPdf({
-        templateBuffer: buffer,
-        autoMapped,
-        fieldMappings,
-        company: companyData,
-        job: jobData,
-        formattingPrefs,
-      });
-  
-      // 5. Build SAFE filename
-      let safeDocumentName = doc.templateName
-        .replace(/\s+/g, "_")
-        .replace(/[^a-zA-Z0-9._-]/g, "");
-  
-      if (!safeDocumentName.toLowerCase().endsWith(".pdf")) {
-        safeDocumentName += ".pdf";
+      // Preserve the original PDF pipeline; dispatch workbook generation separately.
+      const filled = await generateDocument({format, source: buffer, mappings, values,
+        pdfData: {company: companyData, job: jobData, formattingPrefs}});
+      const extension = format === "XLSX" ? ".xlsx" : ".pdf";
+      const safeDocumentName = (doc.templateName.replace(/\.(pdf|xlsx)$/i, "").replace(/\s+/g, "_").replace(/[^a-zA-Z0-9._-]/g, "") || "document") + extension;
+      let outputPath: string;
+      if (format === "PDF") {
+        outputPath = (await uploadPdf({companyCode, jobNumber, documentName: `${doc.id}_${safeDocumentName}`, pdfBytes: filled})).filePath;
+      } else {
+        outputPath = `${companyCode}/jobs/${jobNumber}/${doc.id}_${safeDocumentName}`;
+        const {error} = await supabaseServer.storage.from("companies").upload(outputPath, filled, {upsert: true, contentType: XLSX_MIME});
+        if (error) throw new Error("Workbook storage failed: " + error.message);
       }
-  
-      // 6. Upload filled PDF; use a stable document ID to prevent filename collisions.
-      const { filePath: outputPath } = await uploadPdf({
-        companyCode,
-        jobNumber,
-        documentName: `${doc.id}_${safeDocumentName}`,
-        pdfBytes: filled,
-      });
-  
+
       // 7. Signed URL
       const { data: signedUrlData, error: signedUrlError } =
         await supabaseServer.storage
@@ -193,10 +192,12 @@ export async function generatePreviews(jobId: string) {
         data: {
           templateOutputPath: outputPath,
           templateSignedUrl: signedUrl,
+          generationStatus: "COMPLETED", generationError: null, generatedAt: new Date(),
         },
       });
     } catch (err) {
-      console.error("PDF generation failed", { jobId, documentId: doc.id, source: doc.templateSourcePath, error: err });
+      console.error("Document generation failed", { jobId, documentId: doc.id, error: err });
+      await prisma.jobDocument.updateMany({where: {id: doc.id, jobId}, data: {generationStatus: "FAILED", generationError: "Generation failed. Verify the source, mappings and storage access; contact support if retry fails.", templateOutputPath: null, templateSignedUrl: null}});
       continue;
     }
   }
@@ -323,111 +324,9 @@ export async function savePADataAction(jobId: string, paData: PADataResultFromEd
   };
 }
 
-// ------------------------------------------------------------
-// FIELD CLEANERS
-// ------------------------------------------------------------
-function cleanField(value: string | undefined): string | undefined {
-  if (!value) return value;
-
-  // Remove stray punctuation except allowed characters
-  return value
-    .replace(/[;:]+/g, " ")                // remove semicolons/colons
-    .replace(/[^\w\s@.,/#-]/g, "")         // strip stray symbols except allowed ones
-    .replace(/\s{2,}/g, " ")               // collapse multiple spaces
-    .trim();
-}
-
-function normalizePhone(phone: string | undefined): string | undefined {
-  if (!phone) return phone;
-
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length === 10) {
-    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
-
-  return phone.trim();
-}
-
-// ------------------------------------------------------------
-// OCR NAME NORMALIZER
-// ------------------------------------------------------------
-function normalizeOCRName(name: string | undefined): string | undefined {
-  if (!name) return name;
-
-  if (name.includes(",")) {
-    const [last, first] = name.split(",").map((s) => s.trim());
-    return `${first} ${last}`.trim();
-  }
-
-  return name.trim();
-}
-
-// ------------------------------------------------------------
-// FULL OCR PARSER 
-// ------------------------------------------------------------
+// CRM snippet OCR is intentionally separate from property-appraiser parsing.
 export async function parseCustomerInfo(text: string) {
-  // Pre-clean text
-  const cleaned = text
-    .replace(/[;:]+/g, " ")                // remove semicolons/colons
-    .replace(/[^\w\s@.,/#-]/g, "")         // strip stray symbols except allowed ones
-    .replace(/\s{2,}/g, " ")               // collapse multiple spaces
-    .trim();
-
-  // Split and filter lines
-  const blacklist = ["customer", "address", "info", "email", "phone", "section"];
-  const lines = cleaned
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(
-      (l) =>
-        l &&
-        !blacklist.some((word) => l.toLowerCase().includes(word))
-    );
-
-  const result: {
-    name?: string;
-    address?: string;
-    city?: string;
-    state?: string;
-    zip?: string;
-    folio?: string;
-    subdivision?: string;
-    phone?: string;
-  } = {};
-
-  // Regex patterns
-  const nameRegex = /^[A-Z][a-z]+[, ]+[A-Z][a-z]+/i;
-  const phoneRegex = /\(?\d{3}\)?[-\s]?\d{3}[-\s]?\d{4}/;
-  const addressRegex = /^\d{3,5}\s+[A-Z0-9 .'-]+$/i;
-  const cityStateZipRegex = /^([\w\s'.-]+)\s*,?\s*([A-Z]{2})\s*(\d{5})$/i;
-  const folioRegex = /\b\d{4,}[-]?\d*\b/;
-  const subdivisionRegex = /(SU|Subdivision|Quinnstreet)/i;
-
-  // Detect fields
-  for (const line of lines) {
-    if (!result.name && nameRegex.test(line)) {
-      result.name = cleanField(normalizeOCRName(line));
-    } else if (!result.phone && phoneRegex.test(line)) {
-      const m = line.match(phoneRegex);
-      if (m) result.phone = normalizePhone(m[0]);
-    } else if (!result.address && addressRegex.test(line)) {
-      result.address = cleanField(line);
-    } else if (!result.city && cityStateZipRegex.test(line)) {
-      const m = line.match(cityStateZipRegex);
-      if (m) {
-        result.city = cleanField(m[1]);
-        result.state = cleanField(m[2]);
-        result.zip = cleanField(m[3]);
-      }
-    } else if (!result.folio && folioRegex.test(line)) {
-      const m = line.match(folioRegex);
-      if (m) result.folio = cleanField(m[0]);
-    } else if (!result.subdivision && subdivisionRegex.test(line)) {
-      result.subdivision = cleanField(line);
-    }
-  }
-
-  return result;
+  return parseCustomerSnippet(text);
 }
 
 /* -----------------------------------------------------------
@@ -506,25 +405,11 @@ export async function uploadSnippetImmediately(jobId: string, file: File) {
 
   
 
-  // Update job with parsed fields + signed URL
+  // Store the snippet immediately, but do not persist unconfirmed OCR values.
+  // The existing job form save action persists the reviewed contact/address data.
   await prisma.job.update({
     where: { id: jobId },
-    data: {
-      snippetPath: path,
-      snippetSignedUrl,
-
-      customerName: parsed.name ?? job.customerName,
-      customerPhone: parsed.phone ?? job.customerPhone,
-      customerAddress: parsed.address
-      ? normalizeAddress(parsed.address)
-      : job.customerAddress,
-      customerCity: parsed.city ?? job.customerCity,
-      customerState: parsed.state ?? job.customerState,
-      customerZip: parsed.zip ?? job.customerZip,
-
-      taxFolioNumber: parsed.folio ?? job.taxFolioNumber,
-      subdivision: parsed.subdivision ?? job.subdivision,
-    },
+    data: { snippetPath: path, snippetSignedUrl },
   });
 
   return {
@@ -557,8 +442,7 @@ export async function updateJobAction(formData: FormData) {
 
   const allowed =
     user.role === "master" ||
-    user.companyId === existing.companyId ||
-    user.activeCompanyId === existing.companyId;
+    user.companyId === existing.companyId;
 
   if (!allowed) redirect("/dashboard");
 
@@ -722,8 +606,8 @@ export async function updateJobAction(formData: FormData) {
           return `${old.bucket}/${old.path}` === reference;
         } catch { return false; }
       });
-      const matches = await tx.formTemplate.findMany({ where: templateWhere(source.bucket, source.path) });
-      const template = matches.find(record => record.id === previous?.templateId) ?? (matches.length === 1 ? matches[0] : undefined);
+      const matches = await tx.formTemplate.findMany({ where: templateWhere(source.bucket, source.path), include: eligibilityInclude(existing.companyId) });
+      const template = selectEligible(matches, source.bucket, source.path, existing.company, previous?.templateId);
       const data = {
         templateId: template?.id ?? null,
         templatePath: reference,
@@ -731,6 +615,7 @@ export async function updateJobAction(formData: FormData) {
         templateName: template?.name ?? source.path.split("/").pop()!,
         templateOutputPath: null,
         templateSignedUrl: null,
+        generationStatus: "PENDING", generationError: null,
       };
       const document = previous
         ? await tx.jobDocument.update({ where: { id: previous.id }, data })
@@ -762,15 +647,12 @@ export async function addTemplateAction(jobId: string, path: string) {
 
   const allowed =
     user.role === "master" ||
-    user.companyId === existing.companyId ||
-    user.activeCompanyId === existing.companyId;
+    user.companyId === existing.companyId;
 
   if (!allowed) redirect("/dashboard");
 
   const source = templateSource(path, existing.company.companyCode);
   const reference = `${source.bucket}/${source.path}`;
-  const matches = await prisma.formTemplate.findMany({ where: templateWhere(source.bucket, source.path) });
-  const template = matches.length === 1 ? matches[0] : undefined;
   const created = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${existing.id} FOR UPDATE`;
     const candidates = await tx.jobDocument.findMany({ where: { jobId: existing.id, OR: [
@@ -781,10 +663,12 @@ export async function addTemplateAction(jobId: string, path: string) {
       try { const old = templateSource(document.templateSourcePath ?? document.templatePath ?? "", existing.company.companyCode); return `${old.bucket}/${old.path}` === reference; }
       catch { return false; }
     });
+    const matches = await tx.formTemplate.findMany({where: templateWhere(source.bucket, source.path), include: eligibilityInclude(existing.companyId)});
+    const template = selectEligible(matches, source.bucket, source.path, existing.company, previous?.templateId);
     if (previous) return previous;
     return tx.jobDocument.create({ data: {
       jobId: existing.id, templateId: template?.id ?? null, templatePath: reference,
-      templateSourcePath: reference, templateName: template?.name ?? source.path.split("/").pop()!, templateOutputPath: null,
+      templateSourcePath: reference, templateName: template?.name ?? source.path.split("/").pop()!, templateOutputPath: null, generationStatus: "PENDING",
     } });
   });
   return { id: created.id, templatePath: reference, templateName: created.templateName };
@@ -808,8 +692,7 @@ export async function removeTemplateAction(jobDocumentId: string) {
 
   const allowed =
     user.role === "master" ||
-    user.companyId === doc.job.companyId ||
-    user.activeCompanyId === doc.job.companyId;
+    user.companyId === doc.job.companyId;
 
   if (!allowed) redirect("/dashboard");
 
@@ -836,8 +719,7 @@ export async function deleteJobAction(jobId: string) {
 
     if (!job) throw new Error("Job not found");
     const allowed = session.user.role === "master" ||
-      session.user.companyId === job.companyId ||
-      session.user.activeCompanyId === job.companyId;
+      session.user.companyId === job.companyId;
     if (!allowed) {
       throw new Error("Not authorized to delete this job.");
     }

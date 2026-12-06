@@ -47,13 +47,24 @@ export async function registerTemplate(bucket: TemplateBucket, path: string, fie
     const existing = matches[0];
     const data = { path, storagePath: path, fieldNames: fields,
       companyCode: bucket === "companies" ? path.split("/")[0] : null };
+    if (existing?.approvalStatus) throw new Error("Approved document versions cannot be changed.");
     if (existing) return tx.formTemplate.update({ where: { id: existing.id }, data });
-    return tx.formTemplate.create({ data: { ...data, name: path.split("/").pop()!,
-      formType: bucket === "companies" ? "company" : "", mapping: {} } });
+    if (bucket === "companies") {
+      throw new Error("New company documents require approval through Document Requests.");
+    }
+    
+    return tx.formTemplate.create({
+      data: {
+        ...data,
+        name: path.split("/").pop()!,
+        formType: "",
+        mapping: {},
+      },
+    });
   });
 }
 export async function downloadTemplate(bucket: TemplateBucket, path: string) {
   const { data, error } = await supabaseServer.storage.from(bucket).download(path);
-  if (error || !data) throw new Error(`Source PDF unavailable: ${bucket}/${path}: ${error?.message ?? "No data"}`);
+  if (error || !data) throw new Error(`Source document unavailable: ${bucket}/${path}: ${error?.message ?? "No data"}`);
   return Buffer.from(await data.arrayBuffer());
 }

@@ -55,6 +55,7 @@ model Company {
   jobs        Job[]
   users       User[]
   preferences CompanyPreferences?
+  documentRequests CompanyDocumentRequest[]
 }
 
 model CompanyPreferences {
@@ -306,6 +307,15 @@ model FormTemplate {
   municipality String?
 
   companyCode String?
+  documentFormat String @default("PDF")
+  approvalStatus String?
+  companyOwnerId String?
+  versionNumber Int @default(1)
+  supersedesTemplateId String?
+  approvedAt DateTime?
+  approvedById String?
+  excelMappings Json?
+  documentRequest CompanyDocumentRequest?
 
   mappings     FormFieldMapping[] @relation("TemplateMappings")
   jobDocuments JobDocument[]
@@ -332,6 +342,9 @@ model JobDocument {
   templateOutputPath String?
   templateSourcePath String?
   templateSignedUrl  String?  @db.Text
+  generationStatus String?
+  generationError String?
+  generatedAt DateTime?
 
   job      Job           @relation(fields: [jobId], references: [id])
   template FormTemplate? @relation(fields: [templateId], references: [id])
@@ -344,4 +357,34 @@ model JobFile {
   createdAt DateTime @default(now())
 
   job Job @relation(fields: [jobId], references: [id])
+}
+
+// Each approved FormTemplate is an immutable source/mapping version. New versions get new IDs.
+model CompanyDocumentRequest {
+  id String @id @default(cuid())
+  companyId String
+  submittedById String
+  submittedByName String
+  origin String @default("COMPANY")
+  name String
+  description String @default("")
+  instructions String @default("")
+  originalName String
+  sourcePath String @unique
+  documentFormat String
+  status String @default("SUBMITTED")
+  fee Decimal? @db.Decimal(10, 2)
+  paymentStatus String @default("UNPAID")
+  reviewNote String @default("")
+  mappings Json
+  testedHash String?
+  testPath String?
+  revisionOfId String?
+  approvedTemplateId String? @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  approvedTemplate FormTemplate? @relation(fields: [approvedTemplateId], references: [id], onDelete: Restrict)
+  @@index([companyId, status])
+  @@index([status, createdAt])
 }

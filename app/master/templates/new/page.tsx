@@ -72,6 +72,7 @@ export default function NewTemplatePage() {
               </button>
             </div>
 
+            <Link href="/master/document-requests" className="mt-outline-button">Upload company PDF / XLSX for approval</Link>
             {mappingPaths.length > 0 && (
               <div className="mt-upload-results" aria-live="polite">
                 <div className="mt-upload-results-heading">

@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { prisma } from "@/lib/prisma";
@@ -5,6 +7,9 @@ import { extractPdfFields } from "@/lib/pdf/extractFields";
 import { autoMapFields } from "@/lib/mapping/autoMapping";
 
 export async function POST(req: Request) {
+  const session = await getServerSession(authOptions);
+  if (session?.user.role !== "master") return NextResponse.json({error: "Master access required."}, {status: 403});
+
   try {
     const formData = await req.formData();
     const file = formData.get("pdf") as File | null;

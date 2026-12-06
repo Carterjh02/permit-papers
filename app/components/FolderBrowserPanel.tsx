@@ -10,6 +10,7 @@ import FolderTree, { type FolderNode, type SupabaseFile } from "@/app/components
 import { extractCountiesFromTree } from "@/lib/filters/extractCounties";
 import { extractCitiesFromTree } from "@/lib/filters/extractCities";
 import { filterTree } from "@/lib/filters/filterTree";
+import { flattenApprovedCompanyFolders } from "@/lib/documents/flattenCompanyDocuments";
 
 interface FolderBrowserPanelProps {
   mode: "job" | "master";
@@ -28,7 +29,7 @@ type TreeChoice = "root" | "templates" | "companies";
 // Retains the existing bucket-specific recursive folder listing.
 async function buildTree(bucket: "templates" | "companies", path: string, qualifyFiles: boolean): Promise<FolderNode> {
   const clean = path.replace(/\/+$/, "");
-  const { folders, files } = await listFolder(bucket, clean);
+  const { folders, files } = await listFolder(bucket, clean, qualifyFiles);
   const children = await Promise.all(
     folders
       .filter((folder) => !folder.name.startsWith("."))
@@ -36,12 +37,13 @@ async function buildTree(bucket: "templates" | "companies", path: string, qualif
       .map((folder) => buildTree(bucket, clean ? `${clean}/${folder.name}` : folder.name, qualifyFiles))
   );
 
-  return {
+  const node: FolderNode = {
     name: clean ? clean.split("/").pop()! : bucket === "templates" ? "Templates" : "Companies",
     fullPath: clean,
     folders: children,
-    files: files.filter((file) => !file.name.startsWith(".") && (!qualifyFiles || file.name.toLowerCase().endsWith(".pdf")) && (bucket !== "companies" || clean.split("/")[1] === "documents")).map(file => qualifyFiles ? { ...file, path: `${bucket}/${file.path}` } : file),
+    files: files.filter((file) => !file.name.startsWith(".") && (!qualifyFiles || (bucket === "companies" ? /\.(pdf|xlsx)$/i.test(file.name) : /\.pdf$/i.test(file.name))) && (bucket !== "companies" || clean.split("/")[1] === "documents")).map(file => qualifyFiles ? { ...file, path: `${bucket}/${file.path}` } : file),
   };
+  return qualifyFiles && bucket === "companies" ? flattenApprovedCompanyFolders(node) : node;
 }
 
 function countFiles(folder: FolderNode): number {
@@ -424,7 +426,7 @@ export default function FolderBrowserPanel({
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <label className={`inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-600 ${activeTree === "root" ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"}`}>
+              {activeTree === "companies" ? <a href={companyCode ? `/master/document-requests?companyCode=${encodeURIComponent(companyCode)}` : "/master/document-requests"} className="rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-600">Upload company PDF / XLSX</a> : <label className={`inline-flex items-center gap-2 rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-600 ${activeTree === "root" ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"}`}>
                 <Upload size={16} /> Upload PDF
                 <input type="file" accept="application/pdf" multiple className="sr-only" disabled={busy || activeTree === "root"}
                   onChange={(event) => {
@@ -432,7 +434,7 @@ export default function FolderBrowserPanel({
                     if (files.length) void handleUpload(files);
                     event.target.value = "";
                   }} />
-              </label>
+              </label>}
               <button type="button" disabled={busy || activeTree !== "templates"}
                 onClick={() => {
                   const name = window.prompt("Folder name?");

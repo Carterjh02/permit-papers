@@ -60,7 +60,7 @@ export default function PrintJobPageInner() {
         const data = await res.json();
 
         if (data?.url) {
-          const finalUrl = `${data.url}?t=${Date.now()}`;
+          const finalUrl = data.url;
 
           results.push({
             name: formPath.split("/").pop() || "Form",

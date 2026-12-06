@@ -697,7 +697,7 @@ export default function EditCompanyClient({
               icon={FileText}
               action={
                 <span
-                  title="Document request uploads are not yet connected."
+                  title="Open Company Documents to submit or track mapping requests."
                 >
                   <Info size={17} />
                 </span>
@@ -709,25 +709,7 @@ export default function EditCompanyClient({
                 submitted for review and setup.
               </p>
 
-              <div className="ppc-documents-empty">
-
-                <FileText size={35} />
-
-                <strong>
-                  Document Requests
-                </strong>
-
-                <p>
-                  Uploading documents from this page
-                  is not yet available.
-                </p>
-
-                <span className="ppc-coming-soon">
-                  Coming Soon
-                </span>
-
-              </div>
-
+              <Link href="/dashboard/company" className="inline-block rounded-lg bg-blue-700 px-4 py-2 text-white">Manage document requests</Link>
             </CompanyCard>
 
             {/* RECORD DETAILS */}

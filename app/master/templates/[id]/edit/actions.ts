@@ -1,10 +1,12 @@
 "use server";
 
+import { documentActor } from "@/lib/documents/requestAuth";
 import { prisma } from "@/lib/prisma";
 import { redirect, notFound } from "next/navigation";
 import { supabaseClient } from "@/lib/supabaseClient";
 
 export async function updateTemplateAction(formData: FormData) {
+  if ((await documentActor()).role !== "master") throw new Error("Master access required.");
   const id = formData.get("template_id") as string;
 
   const tpl = await prisma.formTemplate.findUnique({
@@ -12,6 +14,7 @@ export async function updateTemplateAction(formData: FormData) {
   });
 
   if (!tpl) notFound();
+  if (tpl.approvalStatus || await prisma.companyDocumentRequest.count({where: {OR: [{approvedTemplateId: id}, {revisionOfId: id}]}})) throw new Error("Document versions are immutable. Submit a revision instead.");
 
   const name = (formData.get("name") as string) ?? tpl.name;
   const description =
@@ -44,6 +47,7 @@ export async function updateTemplateAction(formData: FormData) {
 }
 
 export async function deleteTemplateAction(formData: FormData) {
+  if ((await documentActor()).role !== "master") throw new Error("Master access required.");
   const id = formData.get("template_id") as string;
 
   const tpl = await prisma.formTemplate.findUnique({
@@ -51,6 +55,7 @@ export async function deleteTemplateAction(formData: FormData) {
   });
 
   if (!tpl) notFound();
+  if (tpl.approvalStatus || await prisma.companyDocumentRequest.count({where: {OR: [{approvedTemplateId: id}, {revisionOfId: id}]}})) throw new Error("Document versions are immutable. Submit a revision instead.");
 
   const path = tpl.storagePath ?? "";
 

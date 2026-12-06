@@ -5,6 +5,7 @@ import FolderBrowserPanel from "@/app/components/FolderBrowserPanel";
 import { useToast } from "@/app/components/ToastProvider";
 import Image from "next/image";
 import type { ParsedPAData } from "@/lib/propertyAppraiser/types";
+import type { CustomerSnippetData } from "@/lib/customerSnippet";
 import { detectCounty } from "@/lib/propertyAppraiser/detectCounty";
 import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
 import {
@@ -17,6 +18,7 @@ import "./JobPages.css";
    EditableField
 --------------------------------------------------------- */
 type JobFormState = {
+  crm_number: string;
   customer_name: string;
   customer_phone: string;
   customer_email: string;
@@ -144,16 +146,7 @@ interface JobFormClientProps {
   ) => Promise<{
     publicUrl?: string | null;
     ocrText?: string;
-    parsed?: {
-      name?: string;
-      phone?: string;
-      email?: string;
-      address?: string;
-      city?: string;
-      state?: string;
-      zip?: string;
-      folio?: string;
-    };
+    parsed?: CustomerSnippetData;
     jobNumber: number;
     companyCode: string;
   }>;
@@ -375,7 +368,7 @@ const finalizePrice = (value: string) => {
 
   // OCR and manual search use the SAME validated, numbered request.
   async function runPropertyAppraiserSearch(payload: PaSearchPayload) {
-    if (paSearchInFlightRef.current) return;
+    if (paSearchInFlightRef.current) return false;
 
     const address = normalizeAddress((payload.address ?? "").trim());
     const city = (payload.city ?? "").trim();
@@ -383,16 +376,16 @@ const finalizePrice = (value: string) => {
     const zip = (payload.zip ?? "").trim();
     if (!address || !city || !state || !/^\d{5}(?:-\d{4})?$/.test(zip)) {
       showToast("Enter a complete street address, city, state and valid ZIP before searching.");
-      return;
+      return false;
     }
     if (state !== "FL") {
       showToast("Property appraiser searches currently support Florida addresses.");
-      return;
+      return false;
     }
     const county = payload.county || detectCounty({ address, city, state, zip });
     if (!county) {
       showToast("Could not determine the county. Check the address and ZIP code.");
-      return;
+      return false;
     }
 
     paSearchInFlightRef.current = true;
@@ -412,9 +405,11 @@ const finalizePrice = (value: string) => {
       setShowPaSearch(false);
       setShowPaConfirm(true);
       showToast("Property appraiser data loaded successfully.");
+      return true;
     } catch (error) {
       console.error("Property appraiser search failed:", error);
       showToast(error instanceof Error ? error.message : "Property appraiser search failed.");
+      return false;
     } finally {
       paSearchInFlightRef.current = false;
       setPaSearching(false);
@@ -439,22 +434,10 @@ const finalizePrice = (value: string) => {
      OCR STATE
   --------------------------------------------------------- */
   const [ocrText, setOcrText] = useState<string | null>(null);
-  const [ocrParsed, setOcrParsed] = useState<{
-    name?: string;
-    phone?: string;
-    email?: string;
-    address?: string;
-    city?: string;
-    state?: string;
-    zip?: string;
-    folio?: string;
-  } | null>(null);
-  const [snippetExtraFields, setSnippetExtraFields] = useState({
-    phone: "",
-    email: "",
-  });  
+  const [ocrParsed, setOcrParsed] = useState<CustomerSnippetData | null>(null);
   const [showOcrModal, setShowOcrModal] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<JobFormState>({
+    crm_number: initialJob?.crmNumber ?? "",
     customer_name: initialJob?.customerName ?? "",
     customer_phone: initialJob?.customerPhone ?? "",
     customer_email: initialJob?.customerEmail ?? "",
@@ -582,52 +565,19 @@ const handleSelectCompanyDocs = async (paths: string[]) => {
   /* ---------------------------------------------------------
   OCR CONFIRMATION MODAL (Editable Fields)
 --------------------------------------------------------- */
-const applyOcrToForm = () => {
-  if (!ocrParsed) return;
-
-  setForm((prev) => {
-    const updated = { ...prev };
-
-    const applyField = (name: keyof typeof prev, ocrValue?: string) => {
-      const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-        `[name="${name}"]`
-      );
-
-      const prevValue = prev[name] ?? "";
-      const userTyped = el?.value ?? "";
-      const trimmedUser = userTyped.trim();
-      const trimmedPrev = String(prevValue).trim();
-      const trimmedOcr = (ocrValue ?? "").trim();
-
-      // Hierarchy:
-      // 1. EditableField (userTyped different from prevValue and non-empty)
-      // 2. OCR value (ocrValue)
-      // 3. Previous form value (prevValue)
-      if (trimmedUser !== "" && trimmedUser !== trimmedPrev) {
-        // User edited this field in the modal → keep it
-        updated[name] = userTyped;
-      } else if (trimmedOcr !== "") {
-        // No user edit → use OCR value
-        updated[name] = ocrValue as string;
-      } else {
-        // No OCR value → keep previous form value
-        updated[name] = prevValue;
-      }
-    };
-
-    // Name & phone
-    applyField("customer_name", ocrParsed.name);
-    applyField("customer_phone", ocrParsed.phone);
-
-    // Address fields — use correct field names
-    applyField("customer_address_street", ocrParsed.address);
-    applyField("customer_address_city", ocrParsed.city);
-    applyField("customer_address_state", ocrParsed.state);
-    applyField("customer_address_zip", ocrParsed.zip);
-
-    return updated;
-  });
-
+const applyOcrToForm = (reviewed: CustomerSnippetData | null = ocrParsed) => {
+  if (!reviewed) return;
+  setForm((prev) => ({
+    ...prev,
+    customer_name: reviewed.name?.trim() || prev.customer_name,
+    customer_phone: reviewed.phone?.trim() || prev.customer_phone,
+    customer_email: reviewed.email?.trim() || prev.customer_email,
+    customer_address_street: reviewed.address?.trim() || prev.customer_address_street,
+    customer_address_city: reviewed.city?.trim() || prev.customer_address_city,
+    customer_address_state: reviewed.state?.trim().toUpperCase() || prev.customer_address_state,
+    customer_address_zip: reviewed.zip?.trim() || prev.customer_address_zip,
+    crm_number: reviewed.crmNumber?.trim() || prev.crm_number,
+  }));
   setShowOcrModal(false);
 };
 
@@ -649,79 +599,55 @@ return (
         </pre>
       )}
 
-      <div className="space-y-[var(--block-gap)] text-[length:var(--base-font-size)] text-[var(--text-color)]">
-        <EditableField
-          label="Name"
-          ocrValue={ocrParsed.name}
-          name="customer_name"
-          form={form}
-          setForm={setForm}
-        />
-        <EditableField
-          label="Phone"
-          ocrValue={ocrParsed.phone}
-          name="customer_phone"
-          form={form}
-          setForm={setForm}
-        />
-        <EditableField
-          label="Address"
-          ocrValue={ocrParsed.address}
-          name="customer_address_street"
-          form={form}
-          setForm={setForm}
-        />
-        <EditableField
-          label="City"
-          ocrValue={ocrParsed.city}
-          name="customer_address_city"
-          form={form}
-          setForm={setForm}
-        />
-        <EditableField
-          label="State"
-          ocrValue={ocrParsed.state}
-          name="customer_address_state"
-          form={form}
-          setForm={setForm}
-        />
-        <EditableField
-          label="ZIP"
-          ocrValue={ocrParsed.zip}
-          name="customer_address_zip"
-          form={form}
-          setForm={setForm}
-        />
+      <p className="text-sm opacity-80">
+        Review the detected contact details. Blank fields leave existing job values unchanged.
+        Changes are saved when you save the job.
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {([
+          { key: "name", label: "Customer Name", wide: true },
+          { key: "phone", label: "Phone", wide: false },
+          { key: "email", label: "Email", wide: false },
+          { key: "address", label: "Street Address", wide: true },
+          { key: "city", label: "City", wide: false },
+          { key: "state", label: "State", wide: false },
+          { key: "zip", label: "ZIP Code", wide: false },
+          { key: "crmNumber", label: "CRM / Prospect #", wide: false },
+        ] as const).map(({ key, label, wide }) => (
+          <label className={`pp-field ${wide ? "sm:col-span-2" : ""}`} key={key}>
+            <span>{label}</span>
+            <input className="pp-input" type="text" value={ocrParsed[key] ?? ""}
+              disabled={paSearching}
+              placeholder="Not detected"
+              onChange={(event) => {
+                const value = event.target.value;
+                setOcrParsed((previous) => previous ? { ...previous, [key]: value } : previous);
+              }} />
+          </label>
+        ))}
       </div>
 
-      <div className="flex justify-end gap-3 pt-[var(--section-gap)]">
-        <button
-          className="btn btn-primary"
-          onClick={() => setShowOcrModal(false)}
-        >
+      <div className="flex flex-wrap justify-end gap-3 pt-[var(--section-gap)]">
+        <button type="button" className="btn btn-primary" disabled={paSearching}
+          onClick={() => setShowOcrModal(false)}>
           Cancel
         </button>
-
-        {/* OCR and manual searches share the same validated job-context request. */}
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={paSearching}
-          onClick={() => {
+        <button type="button" className="btn btn-primary" disabled={paSearching}
+          onClick={async () => {
             if (!ocrParsed) return;
-            setSnippetExtraFields({ phone: ocrParsed.phone ?? "", email: ocrParsed.email ?? "" });
-            void runPropertyAppraiserSearch({
-              address: form.customer_address_street || ocrParsed.address || "",
-              city: form.customer_address_city || ocrParsed.city || "",
-              state: form.customer_address_state || ocrParsed.state || "FL",
-              zip: form.customer_address_zip || ocrParsed.zip || "",
+            const reviewed = { ...ocrParsed };
+            const ok = await runPropertyAppraiserSearch({
+              address: reviewed.address?.trim() || form.customer_address_street,
+              city: reviewed.city?.trim() || form.customer_address_city,
+              state: reviewed.state?.trim() || form.customer_address_state || "FL",
+              zip: reviewed.zip?.trim() || form.customer_address_zip,
             });
-          }}
-        >
+            if (ok) applyOcrToForm(reviewed);
+          }}>
           {paSearching ? "Searching..." : "Run PA Search"}
         </button>
-
-        <button className="btn btn-primary" onClick={applyOcrToForm}>
+        <button type="button" className="btn btn-primary" disabled={paSearching}
+          onClick={() => applyOcrToForm()}>
           Apply to Form
         </button>
       </div>
@@ -853,13 +779,6 @@ return (
             // Apply parsed PA data to form
             applyPaToForm(paResult);
 
-            // Overwrite with snippet-only fields when they exist
-            setForm((prev) => ({
-              ...prev,
-              customer_phone: snippetExtraFields.phone || prev.customer_phone,
-              customer_email: snippetExtraFields.email || prev.customer_email,
-            }));
-
             setShowPaConfirm(false);
           }}
         >
@@ -891,7 +810,8 @@ return (
             </label>
             <label className="pp-field">
               <span>CRM / Prospect #</span>
-              <input className="pp-input" name="crm_number" defaultValue={initialJob?.crmNumber ?? ""} placeholder="e.g., CRM-10458" />
+              <input className="pp-input" name="crm_number" value={form.crm_number} placeholder="e.g., CRM-10458"
+                onChange={(event) => setForm((previous) => ({ ...previous, crm_number: event.target.value }))} />
             </label>
             <label className="pp-field">
               <span>Job Status</span>

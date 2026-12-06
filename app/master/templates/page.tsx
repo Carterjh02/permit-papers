@@ -39,7 +39,7 @@ async function listFolder(bucket: "templates" | "companies", path: string) {
     if (item.id == null && item.metadata == null) {
       if (bucket === "companies" && clean && !clean.includes("/") && item.name !== "documents") continue;
       folders.push({ name: item.name });
-    } else if (item.name.toLowerCase().endsWith(".pdf") && (bucket !== "companies" || clean.split("/")[1] === "documents")) {
+    } else if (/\.(pdf|xlsx)$/i.test(item.name) && (bucket !== "companies" || clean.split("/")[1] === "documents")) {
       files.push({
         name: item.name,
         path: prefix + item.name,

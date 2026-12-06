@@ -1,3 +1,4 @@
+import DocumentRequestsPanel from "@/app/components/documents/DocumentRequestsPanel";
 import { prisma } from "@/lib/prisma";
 
 import { getServerSession } from "next-auth";
@@ -265,21 +266,7 @@ export default async function CompanyInfoPage() {
             icon={FileText}
           >
 
-            <div className="ppc-documents-empty">
-
-              <FileText size={34} />
-
-              <strong>
-                Company Documents
-              </strong>
-
-              <p>
-                Document requests and uploads
-                are not yet displayed here.
-              </p>
-
-            </div>
-
+            <DocumentRequestsPanel companyId={companyId} master={user.role === "master"} />
           </CompanyCard>
 
           {/* RECORD DETAILS */}

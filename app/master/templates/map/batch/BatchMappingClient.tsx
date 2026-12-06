@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, FileText, Save } from "lucide-react";
 
-type TemplateData = { id: string; path: string; name: string; fields: string[]; mappings: Record<string, string> };
+type TemplateData = { id: string; path: string; name: string; fields: string[]; keys: string[]; mappings: Record<string, string> };
 
 async function requestJson(url: string, body: unknown, signal?: AbortSignal) {
   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal, cache: "no-store" });
@@ -15,6 +15,7 @@ async function requestJson(url: string, body: unknown, signal?: AbortSignal) {
 
 export default function BatchMappingClient() {
   const [templateData, setTemplateData] = useState<TemplateData[]>([]);
+  const [versionLinks, setVersionLinks] = useState<{id: string; name: string}[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -34,6 +35,7 @@ export default function BatchMappingClient() {
           if (controller.signal.aborted) return;
           try {
             const result = await requestJson("/api/forms/templates/resolve", { path }, controller.signal);
+            if (result.requestId) { if (!controller.signal.aborted) setVersionLinks(previous => [...previous, {id: result.requestId, name: result.name}]); continue; }
             if (!controller.signal.aborted) setTemplateData(previous => previous.some(item => item.id === result.template.id) ? previous : [...previous, result.template]);
           } catch (error) {
             if (!controller.signal.aborted) { setLoadFailed(true); setErrors(previous => [...previous, `${path}: ${String(error)}`]); }
@@ -88,6 +90,7 @@ export default function BatchMappingClient() {
 
       {loading && <p role="status" className="p-4">Loading templates…</p>}
       {errors.length > 0 && <div role="alert" className="p-4 text-red-600">{errors.map((error, index) => <p key={index}>{error}</p>)}<button type="button" className="mt-outline-button" onClick={() => window.location.reload()}>Reload templates</button></div>}
+      {versionLinks.length > 0 && <div className="p-4">{versionLinks.map(v => <p key={v.id}><Link className="text-blue-600 underline" href={`/master/document-requests/${v.id}`}>{v.name} (approved version; inspect mappings or submit a revision)</Link></p>)}</div>}
       <form onSubmit={saveMappings} className="mt-content mt-mapping-form">
         <p className="mt-mapping-instructions">
           Map all uploaded templates in one batch. When finished, click
@@ -126,13 +129,17 @@ export default function BatchMappingClient() {
                         <tr key={field}>
                           <td>{field}</td>
                           <td>
-                            <input
+                            <select
+                              aria-label={`Map ${field}`}
                               className="mt-mapping-input"
                               name={`map_${template.id}_${field}`}
                               defaultValue={Object.hasOwn(template.mappings, field) ? template.mappings[field] : ""}
                               disabled={saving || loading}
-                              placeholder="customer_name, company_phone, etc."
-                            />
+                            >
+                              <option value="">Not mapped (automatic mapping if supported)</option>
+                              {Object.hasOwn(template.mappings, field) && template.mappings[field] && !template.keys.includes(template.mappings[field]) && <option value={template.mappings[field]}>{template.mappings[field]} (existing)</option>}
+                              {template.keys.map(key => <option key={key} value={key}>{key}</option>)}
+                            </select>
                           </td>
                         </tr>
                       ))}

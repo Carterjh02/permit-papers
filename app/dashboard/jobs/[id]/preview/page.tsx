@@ -22,15 +22,14 @@ export default async function JobPreviewPage({ params }: PageProps) {
   if (!job) notFound();
   const user = session.user;
   const allowed = user.role === "master" ||
-    user.companyId === job.companyId ||
-    user.activeCompanyId === job.companyId;
+    user.companyId === job.companyId;
   if (!allowed) redirect("/dashboard");
 
   // Generate fresh signed URLs for every page load rather than relying on
   // potentially expired URLs persisted during PDF generation.
   const previews = await Promise.all(
     job.documents
-      .filter((document) => Boolean(document.templateOutputPath))
+      .filter((document) => Boolean(document.templateOutputPath?.startsWith(`${job.company.companyCode}/jobs/${job.jobNumber}/`)))
       .map(async (document) => {
         const { data, error } = await supabaseServer.storage
           .from("companies")
@@ -39,9 +38,10 @@ export default async function JobPreviewPage({ params }: PageProps) {
           console.error("Preview URL failed:", document.id, error);
           return null;
         }
-        const name = document.templateName.toLowerCase().endsWith(".pdf")
-          ? document.templateName : `${document.templateName}.pdf`;
-        return { id: document.id, name, url: data.signedUrl };
+        const format = document.templateOutputPath!.toLowerCase().endsWith(".xlsx") ? "XLSX" : "PDF";
+        const name = document.templateName.replace(/\.(pdf|xlsx)$/i, "") + (format === "XLSX" ? ".xlsx" : ".pdf");
+        const download = await supabaseServer.storage.from("companies").createSignedUrl(document.templateOutputPath!, 3600, {download: name});
+        return { id: document.id, name, url: data.signedUrl, downloadUrl: download.data?.signedUrl ?? data.signedUrl, format };
       })
   );
   const documents = previews.filter((document): document is NonNullable<typeof document> => document !== null);
@@ -71,10 +71,10 @@ export default async function JobPreviewPage({ params }: PageProps) {
       </section>
       {failed.length > 0 && <section role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
         <h2 className="font-bold">Some selected documents could not be previewed</h2>
-        {failed.map(document => <p key={document.id}>{document.templateName}: {document.templateOutputPath ? "Stored output could not be opened." : "No generated output. Source retrieval, PDF processing or output storage may have failed."}</p>)}
+        {failed.map(document => <p key={document.id}>{document.templateName}: {document.templateOutputPath ? "Stored output could not be opened." : document.generationError ?? "No generated output. Source retrieval, document processing or output storage may have failed."}</p>)}
         <p>Return to the job and save again to retry. Contact support if this persists.</p>
       </section>}
-      <PreviewDocumentsClient documents={documents} />
+      <PreviewDocumentsClient documents={documents} jobId={id} />
     </div>
   );
 }

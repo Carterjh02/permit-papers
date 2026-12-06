@@ -2,10 +2,10 @@ export interface FolderItem { name: string; type: "folder"; }
 export interface FileItem { name: string; type: "file"; path: string; }
 export interface FolderListing { folders: FolderItem[]; files: FileItem[]; }
 
-export async function listFolder(bucket: "templates" | "companies", path: string): Promise<FolderListing> {
+export async function listFolder(bucket: "templates" | "companies", path: string, jobMode = false): Promise<FolderListing> {
   const clean = path.replace(/\/+$/, "");
   const response = await fetch("/api/storage/list", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bucket, path: clean }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bucket, path: clean, jobMode }),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "Folder listing failed.");
