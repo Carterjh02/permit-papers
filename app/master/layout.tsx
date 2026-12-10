@@ -3,7 +3,8 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
 import { prisma } from "@/lib/prisma";
-import MasterNav from "./MasterNav";
+import MasterShell from "./MasterShell";
+import { isPortalTheme } from "@/lib/preferences/portalTheme";
 import "./master.css";
 
 interface MasterLayoutProps {
@@ -19,18 +20,14 @@ export default async function MasterLayout({ children }: MasterLayoutProps) {
   const displayName =
     session.user.username || session.user.name || "Master Account";
 
-  const requestCount = await prisma.companyDocumentRequest.count({ where: { status: "SUBMITTED", origin: "COMPANY" } });
+  const [requestCount, preferences] = await Promise.all([
+    prisma.companyDocumentRequest.count({ where: { status: "SUBMITTED", origin: "COMPANY" } }),
+    prisma.userPreferences.findUnique({ where: { userId: session.user.id }, select: { theme: true } }),
+  ]);
   return (
-    <div
-      className="master-root"
-      data-theme="light"
-      data-font="inter"
-      data-density="comfortable"
-    >
-      <MasterNav displayName={displayName} requestCount={requestCount} />
-      <main id="master-content" className="master-main">
-        {children}
-      </main>
-    </div>
+    <MasterShell userId={session.user.id} displayName={displayName} requestCount={requestCount}
+      savedTheme={isPortalTheme(preferences?.theme) ? preferences.theme : "light"}>
+      {children}
+    </MasterShell>
   );
 }

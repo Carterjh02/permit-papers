@@ -1,5 +1,6 @@
 "use client";
 
+import { readPortalTheme, writePortalTheme } from "@/lib/preferences/portalTheme";
 import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import {
@@ -185,9 +186,8 @@ export default function MasterSettingsPage() {
         const root = document.querySelector(".master-root");
         // If no preference is stored, honor the active layout/nav theme.
         const layoutTheme = root?.getAttribute("data-theme");
-        const theme = isTheme(prefs?.theme)
-          ? prefs.theme
-          : isTheme(layoutTheme) ? layoutTheme : "light";
+        const theme = readPortalTheme(root?.getAttribute("data-theme-storage-key") ?? null)
+          ?? (isTheme(prefs?.theme) ? prefs.theme : isTheme(layoutTheme) ? layoutTheme : "light");
         const font = isFont(prefs?.font) ? prefs.font : DEFAULTS.font;
         const density = isDensity(prefs?.density) ? prefs.density : DEFAULTS.density;
 
@@ -198,7 +198,6 @@ export default function MasterSettingsPage() {
         // Match the original settings behavior: load stored preferences
         // into the shared master root, used by all master pages.
         if (prefs) {
-          root?.setAttribute("data-theme", theme);
           root?.setAttribute("data-font", font);
           root?.setAttribute("data-density", density);
         }
@@ -233,11 +232,9 @@ export default function MasterSettingsPage() {
         throw new Error(`Preferences could not be saved (${response.status}).`);
       }
       const root = document.querySelector(".master-root");
-      root?.setAttribute("data-theme", masterTheme);
       root?.setAttribute("data-font", masterFont);
       root?.setAttribute("data-density", masterDensity);
-      // MasterNav reads this key when it mounts.
-      window.localStorage.setItem("permitpapers-master-theme", masterTheme);
+      writePortalTheme(root?.getAttribute("data-theme-storage-key") ?? null, masterTheme);
       setNotice({ kind: "success", text: "Master UI preferences saved successfully." });
     } catch (error) {
       console.error("Master preferences save failed:", error);

@@ -15,3 +15,10 @@ export interface ParsedPAData {
     sketchPath?: string;
     parcelPhotoPath?: string | null;
   }
+
+/** Expected non-successful search outcomes that must never persist PA data. */
+export type PaManualNotice = {
+  status: "confidential" | "not_found";
+  propertyUrl: string;
+  county: string;
+};

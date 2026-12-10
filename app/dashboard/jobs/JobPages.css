@@ -29,7 +29,9 @@
 .pp-textarea{resize:vertical;min-height:49px}
 .pp-quick-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--border-color);padding-top:13px;margin-top:15px}
 .pp-quick-upload{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;padding:8px 12px;border:1px dashed #8fb9ee;border-radius:9px;background:rgba(225,240,255,.45);color:#0064ef;font-size:.8rem;font-weight:700}
-.pp-quick-upload button{cursor:pointer;text-align:left}
+.pp-quick-upload{cursor:pointer;text-align:left}
+.pp-quick-upload:disabled{cursor:wait;opacity:.7}
+.pp-quick-upload:focus-visible{outline:2px solid #0064ef;outline-offset:2px}
 .pp-quick-upload small{font-size:.7rem;color:#586b82}
 .pp-pa-launch{min-height:37px!important;font-size:.8rem!important}
 .pp-snippet-preview{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding-top:14px}

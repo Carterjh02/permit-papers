@@ -21,6 +21,9 @@ import {
   UsersRound,
 } from "lucide-react";
 
+import { usePortalTheme } from "../components/usePortalTheme";
+import { isPortalTheme, portalThemeKey, type PortalTheme } from "@/lib/preferences/portalTheme";
+
 import { TutorialProvider } from "../components/tutorial/TutorialProvider";
 import { TutorialStep } from "../components/tutorial/TutorialStep";
 
@@ -37,7 +40,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const role = session?.user?.role;
 
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const userId = session?.user?.id;
+  const [savedTheme, setSavedTheme] = useState<PortalTheme>("light");
+  const [theme, setTheme] = usePortalTheme("dashboard", userId, savedTheme);
   const [font, setFont] = useState<
     "inter" | "roboto" | "system-ui" | "georgia" | "source-sans"
   >("inter");
@@ -92,22 +97,26 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   // =========================================================
 
   useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
     async function fetchPrefs() {
-      if (!session?.user) return;
-
-      const prefs = await fetch("/api/preferences/load").then((r) =>
-        r.json()
-      );
-
-      const effective = prefs.effectivePrefs;
-
-      setTheme(effective.theme);
-      setFont(effective.uiFont);
-      setDensity(effective.density);
+      try {
+        const response = await fetch("/api/preferences/load", { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to load preferences.");
+        const { effectivePrefs: effective } = await response.json();
+        if (controller.signal.aborted || !effective) return;
+        // The saved account preference is only a fallback; a local theme toggle
+        // must not be reset by a session refresh or a late preference response.
+        if (isPortalTheme(effective.theme)) setSavedTheme(effective.theme);
+        setFont(effective.uiFont);
+        setDensity(effective.density);
+      } catch (error) {
+        if (!controller.signal.aborted) console.error("Unable to load dashboard preferences:", error);
+      }
     }
-
-    fetchPrefs();
-  }, [session]);
+    void fetchPrefs();
+    return () => controller.abort();
+  }, [userId]);
 
   useEffect(() => {
     function handleTutorialReload() {
@@ -231,6 +240,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     <div
       className="dashboard-root"
       data-theme={theme}
+      data-theme-storage-key={portalThemeKey("dashboard", userId) ?? undefined}
       data-font={font}
       data-density={density}
     >
@@ -298,15 +308,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 className="pp-icon-button"
-                onClick={() =>
-                  setTheme((current) =>
-                    current === "light" ? "dark" : "light"
-                  )
-                }
+                onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+                disabled={!userId}
                 aria-label={`Switch to ${
                   theme === "light" ? "dark" : "light"
                 } theme`}
-                title="Preview theme. Save preferences in Settings."
+                title="Toggle theme (remembered in this browser)"
               >
                 {theme === "light" ? (
                   <Sun size={20} />

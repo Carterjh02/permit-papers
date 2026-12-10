@@ -4,10 +4,10 @@ import { useState, useRef } from "react";
 import FolderBrowserPanel from "@/app/components/FolderBrowserPanel";
 import { useToast } from "@/app/components/ToastProvider";
 import Image from "next/image";
-import type { ParsedPAData } from "@/lib/propertyAppraiser/types";
+import type { ParsedPAData, PaManualNotice } from "@/lib/propertyAppraiser/types";
 import type { CustomerSnippetData } from "@/lib/customerSnippet";
 import { detectCounty } from "@/lib/propertyAppraiser/detectCounty";
-import { normalizeAddress } from "@/lib/propertyAppraiser/normalizeAddress";
+import type { AddressMismatch } from "@/lib/propertyAppraiser/normalizeAddress";
 import {
   BriefcaseBusiness, UserRound, MapPin, FileText, Paperclip, Search,
   UploadCloud, Plus, PenTool, FolderOpen, ArrowRight, Save,
@@ -201,13 +201,18 @@ export default function JobFormClient({
   onCreateMinimalJob,
   onUploadSnippet,
 }: JobFormClientProps) {
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
 
   /* ---------------------------------------------------------
      LOCAL JOB ID
   --------------------------------------------------------- */
   const [localJobId, setLocalJobId] = useState(jobId ?? null);
-  const [showPasteHint, setShowPasteHint] = useState(false);
+  const [showSnippetChoice, setShowSnippetChoice] = useState(false);
+  const [clipboardHint, setClipboardHint] = useState<string | null>(null);
+  const [clipboardReading, setClipboardReading] = useState(false);
+  const [snippetUploading, setSnippetUploading] = useState(false);
+  const clipboardAttemptRef = useRef(0);
+  const snippetUploadInFlightRef = useRef(false);
 
   const [showPaSearch, setShowPaSearch] = useState(false);
   const [showPaConfirm, setShowPaConfirm] = useState(false);
@@ -217,6 +222,14 @@ export default function JobFormClient({
   const [sketchUrl, setSketchUrl] = useState<string | null>(initialJob?.sketchUrl ?? null);
   const [sketchWarning, setSketchWarning] = useState<string | null>(null);
   const [paResult, setPaResult] = useState<ParsedPAData | null>(null);
+  const [paCorrection, setPaCorrection] = useState<(AddressMismatch & {
+    county: string;
+    reviewed?: CustomerSnippetData;
+  }) | null>(null);
+
+  const [paManualNotice, setPaManualNotice] = useState<(PaManualNotice & {
+    reviewed?: CustomerSnippetData;
+  }) | null>(null);
 
   const [jobMeta, setJobMeta] = useState({
     jobNumber: initialJob?.jobNumber ?? null,
@@ -272,6 +285,7 @@ const finalizePrice = (value: string) => {
 
   function applyPaToForm(pa: ParsedPAData | null) {
     if (!pa) return;
+    dismissToast();
 
     setForm((prev) => {
       const updated = { ...prev };
@@ -367,10 +381,12 @@ const finalizePrice = (value: string) => {
   const paSearchInFlightRef = useRef(false);
 
   // OCR and manual search use the SAME validated, numbered request.
-  async function runPropertyAppraiserSearch(payload: PaSearchPayload) {
+  async function runPropertyAppraiserSearch(payload: PaSearchPayload, reviewed?: CustomerSnippetData, acceptedCorrection = false) {
     if (paSearchInFlightRef.current) return false;
+    dismissToast();
 
-    const address = normalizeAddress((payload.address ?? "").trim());
+    // Preserve the complete street/unit. Railway handles county-specific formatting.
+    const address = (payload.address ?? "").trim();
     const city = (payload.city ?? "").trim();
     const state = (payload.state ?? "").trim().toUpperCase();
     const zip = (payload.zip ?? "").trim();
@@ -382,7 +398,7 @@ const finalizePrice = (value: string) => {
       showToast("Property appraiser searches currently support Florida addresses.");
       return false;
     }
-    const county = payload.county || detectCounty({ address, city, state, zip });
+    const county = detectCounty({ address, city, state, zip, county: acceptedCorrection ? payload.county : undefined });
     if (!county) {
       showToast("Could not determine the county. Check the address and ZIP code.");
       return false;
@@ -394,10 +410,42 @@ const finalizePrice = (value: string) => {
       const context = await ensureJobContext();
       const response = await fetch("/api/property-appraiser/search", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ county, address, city, state, zip, jobId: context.id }),
+        body: JSON.stringify({ county, acceptedCorrection, address, city, state, zip, jobId: context.id }),
       });
-      const data: { error?: string; parsed?: ParsedPAData; sketchUrl?: string | null } = await response.json();
-      if (!response.ok || !data.parsed) throw new Error(data.error ?? "No property information returned.");
+      const data: { error?: string; status?: "success"; parsed?: ParsedPAData; sketchUrl?: string | null }
+        | (AddressMismatch & { county: string }) | PaManualNotice = await response.json();
+      if (!response.ok) throw new Error("error" in data ? data.error ?? "Property search failed." : "Property search failed.");
+      if (data.status === "confidential" || data.status === "not_found") {
+        // The API has not changed any existing property fields or sketch.
+        setPaManualNotice({ ...data, reviewed });
+        setPaCorrection(null);
+        setShowOcrModal(false);
+        setShowPaSearch(false);
+        setShowPaConfirm(false);
+        return false;
+      }
+      if (data.status === "address_mismatch") {
+        // The backend has not changed job property data or uploaded a sketch.
+        setPaCorrection({ ...data, county: data.county, reviewed });
+        setShowOcrModal(false);
+        setShowPaSearch(false);
+        setShowPaConfirm(false);
+        return false;
+      }
+      if (!("parsed" in data) || !data.parsed) throw new Error("error" in data ? data.error ?? "No property information returned." : "No property information returned.");
+      setPaCorrection(null);
+      // Preserve the OCR contact/CRM fields across the correction prompt. Do not
+      // reapply its stale street/city/ZIP after a successful corrected search.
+      if (reviewed) applyOcrToForm(reviewed);
+      if (acceptedCorrection) {
+        const corrected = data.parsed;
+        setForm(previous => ({ ...previous,
+          customer_address_street: corrected.street ?? address,
+          customer_address_city: corrected.city ?? city,
+          customer_address_state: "FL",
+          customer_address_zip: corrected.zip ?? zip,
+        }));
+      }
       setPaResult(data.parsed);
       setSketchUrl(data.sketchUrl ?? null);
       setSketchWarning(data.parsed.sketchWarning ?? null);
@@ -455,9 +503,28 @@ const finalizePrice = (value: string) => {
   /* ---------------------------------------------------------
      SNIPPET UPLOAD
   --------------------------------------------------------- */
+  const closeSnippetChoice = () => {
+    clipboardAttemptRef.current += 1;
+    setShowSnippetChoice(false);
+    setClipboardHint(null);
+    setClipboardReading(false);
+  };
+
+  const openSnippetChoice = () => {
+    if (snippetUploadInFlightRef.current) return;
+    setClipboardHint(null);
+    setShowSnippetChoice(true);
+  };
+
   const handleSnippetUpload = async (file: File | null) => {
-    if (!file) return;
-  
+    if (!file || snippetUploadInFlightRef.current) return;
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      showToast("Select or paste a PNG or JPEG image.");
+      return;
+    }
+    closeSnippetChoice();
+    snippetUploadInFlightRef.current = true;
+    setSnippetUploading(true);
     try {
       const id = await ensureJobExists();
   
@@ -503,6 +570,45 @@ const finalizePrice = (value: string) => {
         </div>,
         { duration: 3000 }
       );
+    } finally {
+      snippetUploadInFlightRef.current = false;
+      setSnippetUploading(false);
+    }
+  };
+
+  const handleSnippetPaste = (event: React.ClipboardEvent) => {
+    const image = Array.from(event.clipboardData.items).find(item =>
+      item.kind === "file" && ["image/png", "image/jpeg"].includes(item.type))?.getAsFile()
+      ?? Array.from(event.clipboardData.files).find(file => ["image/png", "image/jpeg"].includes(file.type));
+    event.preventDefault();
+    if (image) void handleSnippetUpload(image);
+    else if (showSnippetChoice) setClipboardHint("No PNG or JPEG image was found. Copy an image, then press Ctrl+V (Cmd+V on Mac). You can also select a file.");
+    else showToast("Copy a PNG or JPEG image before pasting.");
+  };
+
+  const pasteSnippetFromClipboard = async () => {
+    const attempt = ++clipboardAttemptRef.current;
+    setClipboardReading(true);
+    setClipboardHint(null);
+    const fallback = "Clipboard access is unavailable or no image was found. Copy an image, then press Ctrl+V (Cmd+V on Mac) in the box below.";
+    try {
+      // The async Clipboard API requires a secure context and may prompt for permission.
+      // Invoke it directly from this button's user gesture, with a keyboard fallback.
+      if (!navigator.clipboard?.read) throw new Error("Clipboard reading is unavailable");
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const type = ["image/png", "image/jpeg"].find(candidate => item.types.includes(candidate));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        if (attempt !== clipboardAttemptRef.current) return;
+        void handleSnippetUpload(new File([blob], `snippet.${type === "image/jpeg" ? "jpg" : "png"}`, { type }));
+        return;
+      }
+      if (attempt === clipboardAttemptRef.current) setClipboardHint(fallback);
+    } catch {
+      if (attempt === clipboardAttemptRef.current) setClipboardHint(fallback);
+    } finally {
+      if (attempt === clipboardAttemptRef.current) setClipboardReading(false);
     }
   };
 
@@ -567,6 +673,7 @@ const handleSelectCompanyDocs = async (paths: string[]) => {
 --------------------------------------------------------- */
 const applyOcrToForm = (reviewed: CustomerSnippetData | null = ocrParsed) => {
   if (!reviewed) return;
+  dismissToast();
   setForm((prev) => ({
     ...prev,
     customer_name: reviewed.name?.trim() || prev.customer_name,
@@ -583,6 +690,95 @@ const applyOcrToForm = (reviewed: CustomerSnippetData | null = ocrParsed) => {
 
 return (
   <>
+    {/* Snippet source selection: both clipboard and file picker use the existing OCR upload path. */}
+    {showSnippetChoice && (
+      <div className="pp-modal-backdrop" role="presentation">
+        <div className="pp-modal-card" role="dialog" aria-modal="true" aria-label="Upload customer snippet"
+          onPaste={handleSnippetPaste} onKeyDown={event => { if (event.key === "Escape") closeSnippetChoice(); }}>
+          <h2 className="text-xl font-bold">Upload Customer Snippet</h2>
+          <p className="mt-2 mb-4 text-sm opacity-70">Choose a PNG or JPEG image from your clipboard or device.</p>
+          {clipboardHint && (
+            <div className="mb-4 space-y-2">
+              <p role="status" className="text-sm text-amber-700">{clipboardHint}</p>
+              <textarea className="pp-input w-full" aria-label="Paste snippet image here" rows={2}
+                autoFocus placeholder="Ctrl+V / Cmd+V" value="" onChange={() => {}} />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="pp-btn-primary" disabled={clipboardReading} autoFocus
+              onClick={() => void pasteSnippetFromClipboard()}>
+              {clipboardReading ? "Reading clipboard..." : "Paste from Clipboard"}
+            </button>
+            <button type="button" className="pp-btn-outline" onClick={() => {
+              closeSnippetChoice();
+              fileInputRef.current?.click();
+            }}>Select a File</button>
+            <button type="button" className="pp-btn-outline" onClick={closeSnippetChoice}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {paManualNotice && (
+      <div className="pp-modal-backdrop" role="presentation">
+        <div className="pp-modal-card" role="dialog" aria-modal="true" aria-label={paManualNotice.status === "confidential" ? "Confidential property" : "Property not found"}>
+          <h2 className="text-xl font-bold">{paManualNotice.status === "confidential" ? "Confidential Property" : "Property Not Found"}</h2>
+          <p className="mt-2 mb-4 text-sm opacity-80">
+            {paManualNotice.status === "confidential"
+              ? "The Property Appraiser has marked this record as confidential. No property information or sketch was imported. Please use the customer's contract information to complete the job."
+              : "The Property Appraiser did not return a uniquely matching property. Check the street address or open the public search page to verify the property manually."}
+          </p>
+          <p className="mb-4 text-sm opacity-80">
+            {paManualNotice.reviewed
+              ? "Continue manually to apply the customer details you reviewed from the snippet. Existing property information will not be replaced by the search."
+              : "Continue manually to return to your job form. Existing job information will remain unchanged."}
+          </p>
+          <div className="pp-modal-actions flex flex-wrap gap-2">
+            <a className="pp-btn-outline" href={paManualNotice.propertyUrl} target="_blank" rel="noopener noreferrer">View Property Appraiser Page</a>
+            <button type="button" className="pp-btn-primary" onClick={() => {
+              if (paManualNotice.reviewed) applyOcrToForm(paManualNotice.reviewed);
+              dismissToast();
+              setPaManualNotice(null);
+            }}>{paManualNotice.reviewed ? "Use Snippet & Continue" : "Continue Manually"}</button>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {paCorrection && (
+      <div className="pp-modal-backdrop" role="presentation">
+        <div className="pp-modal-card" role="dialog" aria-modal="true" aria-label="Property address mismatch">
+          <h2 className="text-xl font-bold">Property Address Mismatch</h2>
+          <p className="mt-2 mb-4 text-sm opacity-80">
+            The Property Appraiser found a matching physical address, but the following details differ: {paCorrection.mismatchedFields.map(field => field === "zip" ? "ZIP code" : "city").join(" and ")}.
+            Would you like to search again using the address found?
+          </p>
+          <div className="space-y-3 text-sm">
+            <div className="rounded-md border border-[var(--border-color)] p-3">
+              <strong>Address Entered</strong>
+              <p>{paCorrection.requestedAddress.street}</p>
+              <p>{paCorrection.requestedAddress.city}, FL {paCorrection.requestedAddress.zip}</p>
+            </div>
+            <div className="rounded-md border border-[var(--border-color)] p-3">
+              <strong>Address Found</strong>
+              <p>{paCorrection.suggestedAddress.street}</p>
+              <p>{paCorrection.suggestedAddress.city}, FL {paCorrection.suggestedAddress.zip}</p>
+            </div>
+          </div>
+          <div className="pp-modal-actions">
+            <button type="button" className="pp-btn-outline" disabled={paSearching}
+              onClick={() => { dismissToast(); setPaCorrection(null); }}>Cancel</button>
+            <button type="button" className="pp-btn-primary" disabled={paSearching} onClick={() => {
+              const suggested = paCorrection.suggestedAddress;
+              // Retain the verified county even when its locality differs from the original input.
+              void runPropertyAppraiserSearch({ address: suggested.street, city: suggested.city,
+                state: suggested.state, zip: suggested.zip, county: paCorrection.county }, paCorrection.reviewed, true);
+            }}>{paSearching ? "Searching..." : "Use Address & Search Again"}</button>
+          </div>
+        </div>
+      </div>
+    )}
+
     {/* ---------------------------------------------------------
         OCR MODAL
     --------------------------------------------------------- */}
@@ -629,20 +825,19 @@ return (
 
       <div className="flex flex-wrap justify-end gap-3 pt-[var(--section-gap)]">
         <button type="button" className="btn btn-primary" disabled={paSearching}
-          onClick={() => setShowOcrModal(false)}>
+          onClick={() => { dismissToast(); setShowOcrModal(false); }}>
           Cancel
         </button>
         <button type="button" className="btn btn-primary" disabled={paSearching}
           onClick={async () => {
             if (!ocrParsed) return;
             const reviewed = { ...ocrParsed };
-            const ok = await runPropertyAppraiserSearch({
+            await runPropertyAppraiserSearch({
               address: reviewed.address?.trim() || form.customer_address_street,
               city: reviewed.city?.trim() || form.customer_address_city,
               state: reviewed.state?.trim() || form.customer_address_state || "FL",
               zip: reviewed.zip?.trim() || form.customer_address_zip,
-            });
-            if (ok) applyOcrToForm(reviewed);
+            }, reviewed);
           }}>
           {paSearching ? "Searching..." : "Run PA Search"}
         </button>
@@ -685,7 +880,7 @@ return (
           ))}
         </div>
         <div className="pp-modal-actions">
-          <button type="button" className="pp-btn-outline" disabled={paSearching} onClick={() => setShowPaSearch(false)}>Cancel</button>
+          <button type="button" className="pp-btn-outline" disabled={paSearching} onClick={() => { dismissToast(); setShowPaSearch(false); }}>Cancel</button>
           <button
             type="button"
             className="pp-btn-primary"
@@ -768,7 +963,7 @@ return (
       <div className="flex justify-end gap-3 pt-[var(--section-gap)]">
         <button
           className="btn btn-primary"
-          onClick={() => setShowPaConfirm(false)}
+          onClick={() => { dismissToast(); setShowPaConfirm(false); }}
         >
           Cancel
         </button>
@@ -856,35 +1051,27 @@ return (
           </div>
           {/* Original quick-start workflows, relocated rather than removed. */}
           <div className="pp-quick-tools">
-            <div className="pp-quick-upload" tabIndex={0}
-              onFocus={() => setShowPasteHint(true)} onBlur={() => setShowPasteHint(false)}
+            <button type="button" className="pp-quick-upload" disabled={snippetUploading}
+              onClick={openSnippetChoice}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => {
                 event.preventDefault();
                 const file = event.dataTransfer.files?.[0];
                 if (file) void handleSnippetUpload(file);
               }}
-              onPaste={(event) => {
-                if (document.activeElement !== event.currentTarget) return;
-                const file = event.clipboardData.files?.[0] ??
-                  Array.from(event.clipboardData.items).find((item) => item.type.startsWith("image/"))?.getAsFile();
-                if (file) { event.preventDefault(); void handleSnippetUpload(file); }
-              }}
+              onPaste={handleSnippetPaste}
             >
               <UploadCloud size={19} />
-              <button type="button" onClick={() => fileInputRef.current?.click()}>
-                {snippetUrl ? "Replace customer snippet" : "Upload or paste customer snippet"}
-              </button>
-              <input
-                ref={fileInputRef} type="file" accept="image/png,image/jpeg" hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void handleSnippetUpload(file);
-                  event.currentTarget.value = "";
-                }}
-              />
-              {showPasteHint && <small>Ctrl+V to paste image</small>}
-            </div>
+              <span>{snippetUploading ? "Uploading snippet..." : snippetUrl ? "Replace customer snippet" : "Upload or paste customer snippet"}</span>
+            </button>
+            <input
+              ref={fileInputRef} type="file" accept="image/png,image/jpeg" hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void handleSnippetUpload(file);
+                event.currentTarget.value = "";
+              }}
+            />
             <button type="button" className="pp-btn-outline pp-pa-launch" onClick={() => {
               setPaSearchPayload({
                 address: form.customer_address_street,

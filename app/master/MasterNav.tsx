@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -27,24 +26,12 @@ const links = [
   { label: "Settings", href: "/master/settings", icon: Settings },
 ];
 
-export default function MasterNav({ displayName, requestCount }: { displayName: string; requestCount: number }) {
+export default function MasterNav({ displayName, requestCount, toggleTheme }: {
+  displayName: string;
+  requestCount: number;
+  toggleTheme: () => void;
+}) {
   const pathname = usePathname();
-
-  // Synchronize only with browser storage. No render-state update in an effect.
-  useEffect(() => {
-    const saved = window.localStorage.getItem("permitpapers-master-theme");
-    if (saved === "light" || saved === "dark") {
-      document.querySelector(".master-root")?.setAttribute("data-theme", saved);
-    }
-  }, []);
-
-  function toggleTheme() {
-    const root = document.querySelector(".master-root");
-    if (!root) return;
-    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    window.localStorage.setItem("permitpapers-master-theme", next);
-  }
 
   return (
     <header className="master-topbar">
@@ -101,7 +88,7 @@ export default function MasterNav({ displayName, requestCount }: { displayName: 
             className="master-icon-button master-theme-button"
             onClick={toggleTheme}
             aria-label="Toggle light and dark theme"
-            title="Toggle theme"
+            title="Toggle theme (remembered in this browser)"
           >
             <Sun size={21} className="master-theme-sun" />
             <Moon size={21} className="master-theme-moon" />

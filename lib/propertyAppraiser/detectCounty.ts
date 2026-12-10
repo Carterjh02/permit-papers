@@ -1,4 +1,14 @@
 import { getCountyFromZip } from "./counties";
+import { countyCities } from "./cityDictionary";
+
+function normalizePlace(value?: string) {
+  return (value ?? "").toUpperCase().replace(/[.]/g, "").trim().replace(/\s+/g, " ");
+}
+
+const countyAliases: Record<string, string> = {
+  BROWARD: "broward", PALMBEACH: "palmBeach", SAINTLUCIE: "saintLucie",
+  STLUCIE: "saintLucie", MIAMIDADE: "miamidade", SEMINOLE: "seminole",
+};
 
 export function detectCounty(input: {
   address?: string;
@@ -8,114 +18,21 @@ export function detectCounty(input: {
   folio?: string;
   subdivision?: string;
   county?: string;
-}) {
-  const city = (input.city || "").toLowerCase();
-  const zip = (input.zip || "").replace(/\D/g, "");
-  const countyHint = (input.county || "").toLowerCase();
-  const subdivision = (input.subdivision || "").toLowerCase();
+}): string | null {
+  const state = normalizePlace(input.state);
+  if (state && state !== "FL" && state !== "FLORIDA") return null;
 
-  // explicit county field wins
-  if (countyHint.includes("broward")) return "broward";
-  if (countyHint.includes("palm")) return "palmBeach";
-  if (countyHint.includes("lucie")) return "saintLucie";
-  if (countyHint.includes("dade") || countyHint.includes("miami"))
-    return "miamidade";
-  if (countyHint.includes("seminole")) return "seminole";
+  // Only an explicit county (e.g. retry of a confirmed PA address) can override
+  // a recognized postal city. Never infer a county from subdivision names.
+  const hint = normalizePlace(input.county).replace(/\s+COUNTY$/, "").replace(/[\s-]/g, "");
+  if (Object.prototype.hasOwnProperty.call(countyAliases, hint)) return countyAliases[hint];
 
-  // subdivision hints
-  if (
-    subdivision.includes("davie") ||
-    subdivision.includes("fort lauderdale") ||
-    subdivision.includes("hollywood")
-  )
-    return "broward";
+  const city = normalizePlace(input.city);
+  const matches = Object.entries(countyCities).filter(([, cities]) => cities.includes(city));
+  if (matches.length === 1) return matches[0][0];
+  if (matches.length > 1) return null;
 
-  if (
-    subdivision.includes("west palm") ||
-    subdivision.includes("boynton") ||
-    subdivision.includes("delray")
-  )
-    return "palmBeach";
-
-  if (
-    subdivision.includes("port st lucie") ||
-    subdivision.includes("fort pierce")
-  )
-    return "saintLucie";
-
-  if (
-    subdivision.includes("miami") ||
-    subdivision.includes("hialeah") ||
-    subdivision.includes("doral") ||
-    subdivision.includes("kendall")
-  )
-    return "miamidade";
-
-  if (
-    subdivision.includes("lake mary") ||
-    subdivision.includes("longwood") ||
-    subdivision.includes("sanford") ||
-    subdivision.includes("winter springs") ||
-    subdivision.includes("oviedo") ||
-    subdivision.includes("altamonte") ||
-    subdivision.includes("casselberry")
-  )
-    return "seminole";
-
-  // city name detection
-  if (
-    city.includes("davie") ||
-    city.includes("fort lauderdale") ||
-    city.includes("hollywood")
-  )
-    return "broward";
-
-  if (
-    city.includes("west palm") ||
-    city.includes("boynton") ||
-    city.includes("delray")
-  )
-    return "palmBeach";
-
-  if (
-    city.includes("port st lucie") ||
-    city.includes("fort pierce")
-  )
-    return "saintLucie";
-
-  if (
-    city.includes("miami") ||
-    city.includes("hialeah") ||
-    city.includes("doral") ||
-    city.includes("kendall") ||
-    city.includes("homestead") ||
-    city.includes("aventura") ||
-    city.includes("coral gables")
-  )
-    return "miamidade";
-
-  if (
-    city.includes("lake mary") ||
-    city.includes("longwood") ||
-    city.includes("sanford") ||
-    city.includes("winter springs") ||
-    city.includes("oviedo") ||
-    city.includes("altamonte") ||
-    city.includes("casselberry") ||
-    city.includes("fern park") ||
-    city.includes("heathrow") ||
-    city.includes("wekiva") ||
-    city.includes("wekiwa") ||
-    city.includes("bear lake") ||
-    city.includes("forest city") ||
-    city.includes("goldenrod") ||
-    city.includes("geneva")
-  )
-    return "seminole";
-
-  // ZIP detection (new logic)
-  const zipCounty = getCountyFromZip(zip);
-  if (zipCounty) return zipCounty;
-
-  return null;
+  // ZIPs are postal delivery areas, not county boundaries. Only use limited
+  // known fallback ZIPs, rather than guessing from broad overlapping ranges.
+  return getCountyFromZip(input.zip ?? "");
 }

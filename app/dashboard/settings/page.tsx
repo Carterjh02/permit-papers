@@ -2,13 +2,14 @@
 
 import {
   useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { useToast } from "@/app/components/ToastProvider";
+import { isPortalTheme, portalThemeKey, readPortalTheme, writePortalTheme } from "@/lib/preferences/portalTheme";
 
 import {
   ArrowRight,
@@ -391,14 +392,7 @@ export default function DashboardSettingsPage() {
   // FEEDBACK
   // ==========================================================
 
-  const [toast, setToast] = useState<{
-    message: string;
-    type: "success" | "error";
-  } | null>(null);
-
-  const toastTimer = useRef<
-    ReturnType<typeof setTimeout> | null
-  >(null);
+  const { showToast: notify } = useToast();
 
   const [saving, setSaving] = useState(false);
 
@@ -416,31 +410,14 @@ export default function DashboardSettingsPage() {
   // TOAST HELPERS
   // ==========================================================
 
-  function showToast(
-    message: string,
-    type: "success" | "error" = "success"
-  ) {
-    if (toastTimer.current) {
-      clearTimeout(toastTimer.current);
-    }
-
-    setToast({
-      message,
-      type,
-    });
-
-    toastTimer.current = setTimeout(() => {
-      setToast(null);
-    }, 3000);
+  function showToast(message: string, type: "success" | "error" = "success") {
+    notify(
+      <span className={`flex items-center gap-2 ${type === "success" ? "text-green-700" : "text-red-700"}`}>
+        {type === "success" ? <Check size={19} /> : <CircleHelp size={19} />}{message}
+      </span>,
+      { duration: 3000 }
+    );
   }
-
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) {
-        clearTimeout(toastTimer.current);
-      }
-    };
-  }, []);
 
   // ==========================================================
   // LOAD EXISTING PREFERENCES
@@ -503,10 +480,8 @@ export default function DashboardSettingsPage() {
 
         // User preferences
 
+        setUserTheme(readPortalTheme(portalThemeKey("dashboard", session?.user?.id)) ?? prefs.userPrefs?.theme ?? "light");
         if (prefs.userPrefs) {
-          setUserTheme(
-            prefs.userPrefs.theme ?? "light"
-          );
 
           setUserFont(
             prefs.userPrefs.font ?? "inter"
@@ -635,11 +610,6 @@ export default function DashboardSettingsPage() {
 
       if (root) {
         root.setAttribute(
-          "data-theme",
-          userTheme
-        );
-
-        root.setAttribute(
           "data-font",
           userFont
         );
@@ -650,6 +620,7 @@ export default function DashboardSettingsPage() {
         );
       }
 
+      if (isPortalTheme(userTheme)) writePortalTheme(portalThemeKey("dashboard", session?.user?.id), userTheme);
       showToast("User preferences saved!");
     } catch (error) {
       console.error(error);
@@ -771,11 +742,6 @@ export default function DashboardSettingsPage() {
 
       if (root) {
         root.setAttribute(
-          "data-theme",
-          "light"
-        );
-
-        root.setAttribute(
           "data-font",
           "inter"
         );
@@ -786,6 +752,7 @@ export default function DashboardSettingsPage() {
         );
       }
 
+      writePortalTheme(portalThemeKey("dashboard", session?.user?.id), "light");
       showToast(
         "User preferences reset to defaults!"
       );
@@ -1728,29 +1695,6 @@ export default function DashboardSettingsPage() {
         </div>
       )}
 
-      {/* ======================================================
-          TOAST
-         ====================================================== */}
-
-      {toast && (
-        <div
-          role="status"
-          className={
-            toast.type === "success"
-              ? "pps-toast pps-toast-success"
-              : "pps-toast pps-toast-error"
-          }
-        >
-          {toast.type === "success" ? (
-            <Check size={19} />
-          ) : (
-            <CircleHelp size={19} />
-          )}
-
-          {toast.message}
-
-        </div>
-      )}
 
     </div>
   );
