@@ -7,7 +7,7 @@ function normalizePlace(value?: string) {
 
 const countyAliases: Record<string, string> = {
   BROWARD: "broward", PALMBEACH: "palmBeach", SAINTLUCIE: "saintLucie",
-  STLUCIE: "saintLucie", MIAMIDADE: "miamidade", SEMINOLE: "seminole",
+  STLUCIE: "saintLucie", MIAMIDADE: "miamidade", SEMINOLE: "seminole", MARTIN: "martin",
 };
 
 export function detectCounty(input: {

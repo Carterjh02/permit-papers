@@ -126,6 +126,21 @@ export const countyCities: Record<string, string[]> = {
       "WEST MIAMI",
     ],
 
+    martin: [
+      "STUART",
+      "PALM CITY",
+      "JENSEN BEACH",
+      "HOBE SOUND",
+      "INDIANTOWN",
+      "RIO",
+      "PORT SALERNO",
+      "SEWALLS POINT",
+      "SEWALL'S POINT",
+      "OCEAN BREEZE",
+      "OCEAN BREEZE PARK",
+      "JUPITER ISLAND",
+    ],
+
     saintLucie: [
       "PORT ST LUCIE",
       "PORT SAINT LUCIE",

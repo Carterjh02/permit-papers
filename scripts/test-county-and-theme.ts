@@ -24,9 +24,14 @@ const cases: [string, string, string | null][] = [
   ["Fort Pierce", "34950", "saintLucie"],
   ["Lake Mary", "32746", "seminole"],
   ["Sanford", "32771", "seminole"],
-  ["Stuart", "34994", null],
+  ["Stuart", "34994", "martin"],
+  ["Stuart", "34997", "martin"],
+  ["Stuart", "34996", "martin"],
+  ["Palm City", "34990", "martin"],
+  ["Hobe Sound", "33455", "martin"],
+  ["Indiantown", "34956", "martin"],
   ["Deltona", "32725", null],
-  ["Jensen Beach", "33457", null],
+  ["Jensen Beach", "34957", "martin"],
   ["Unknown", "33000", null],
   // City-first routing allows the existing locality-correction workflow.
   ["Sunrise", "33441", "broward"],
@@ -42,6 +47,8 @@ assert.equal(detectCounty({ city: "Boca Raton", zip: "33432", state: "GA" }), nu
 assert.equal(detectCounty({ city: "Boca Raton", zip: "33432", state: "FL", county: "broward" }), "broward", "explicit corrected-search county");
 assert.equal(detectCounty({ city: "Deerfield Beach", zip: "33441", subdivision: "Palm Beach" }), "broward");
 assert.equal(detectCounty({ city: "Deerfield Beach", zip: "33441", county: "invalid county" }), "broward");
+assert.equal(detectCounty({ city: "Stuart", zip: "34994", county: "Martin County" }), "martin");
+assert.equal(detectCounty({ city: "Unknown", zip: "34997" }), null);
 console.log("County routing checks passed.");
 
 // Simulate browser-local storage and the same-window change event. The real

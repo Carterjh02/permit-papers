@@ -1,6 +1,7 @@
 export const countySearchUrls = {
   broward: "https://web.bcpa.net/BcpaClient/#/Record-Search",
   palmBeach: "https://pbcpao.gov/index.htm",
+  martin: "https://www.pamartinfl.gov/app/search/real-property",
   saintLucie: "https://www.pa.stlucieco.gov/",
 };
 

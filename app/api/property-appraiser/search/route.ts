@@ -40,7 +40,7 @@ export async function POST(req: Request) {
         typeof result.county !== "string" || result.county.toLowerCase() !== county.toLowerCase()) {
       throw new Error("Scraper returned mismatched job context");
     }
-    const auditedCounty = ["broward", "palmbeach"].includes(county.toLowerCase());
+    const auditedCounty = ["broward", "palmbeach", "martin"].includes(county.toLowerCase());
     const requested = { street: address, city, zip };
     if (result.status === "confidential" || result.status === "not_found") {
       // Return only the notice and a verified official public URL, before any
