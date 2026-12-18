@@ -109,6 +109,7 @@ export default function MasterNav({ displayName, requestCount, toggleTheme }: {
               <p className="master-user-menu-label">Signed in as</p>
               <strong className="master-user-menu-name">{displayName}</strong>
               <div className="master-user-menu-divider" />
+              <Link href="/master/privacy-requests">Privacy Requests</Link>
               <LogoutButton />
             </div>
           </details>

@@ -59,7 +59,7 @@ export default function RequestMappingClient({ id }: { id: string }) {
     setSheetName(s => value.worksheets.some(w => w.name === s) ? s : value.worksheets[0]?.name ?? "");
     setDirty(false); setReviewDirty(false);
   }, [api]);
-  useEffect(() => { void load().catch(e => setError(e instanceof Error ? e.message : "Could not load document.")); }, [load]);
+  useEffect(() => { const timer=window.setTimeout(()=>void load().catch(e => setError(e instanceof Error ? e.message : "Could not load document.")),0);return()=>window.clearTimeout(timer); }, [load]);
 
   const sheet = data?.worksheets.find(s => s.name === sheetName);
   const mappingById = useMemo(() => new Map(maps.map(m => [mappingId(m), m])), [maps]);

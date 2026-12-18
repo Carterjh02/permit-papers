@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback, type FormEvent } from "react";
 import Link from "next/link";
 
-type Row = {id: string; companyId: string; company: {name: string}; name: string; originalName: string; origin: string; submittedByName: string; status: string; documentFormat: string; paymentStatus: string; fee: string | null; reviewNote: string; createdAt: string};
+type Row = {id: string; companyId: string; company: {name: string}; name: string; originalName: string; origin: string; submittedByName: string; status: string; documentFormat: string; paymentStatus: string; fee: string | null; quoteAcceptedFee:string|null;quoteAcceptedAt:string|null; reviewNote: string; createdAt: string};
 type Company = {id: string; name: string; companyCode: string};
 type Template = {id: string; name: string; versionNumber: number; documentFormat: string};
 const label = (value: string) => value.toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
@@ -33,7 +33,7 @@ export default function DocumentRequestsPanel({companyId, companyCode, master = 
     } catch(e) {setError(e instanceof Error ? e.message : "Could not load requests.");}
     finally {setLoading(false);}
   },[companyId,companyCode,selectedCompany,master]);
-  useEffect(() => {void load();},[load]);
+  useEffect(() => {const timer=window.setTimeout(()=>void load(),0);return()=>window.clearTimeout(timer);},[load]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; setBusy(true); setError(""); setNotice("");
     try {
@@ -63,7 +63,7 @@ export default function DocumentRequestsPanel({companyId, companyCode, master = 
       <label className="block">Description<textarea name="description" maxLength={4000} className={inputClass}/></label>
       <label className="block">Mapping instructions<textarea name="instructions" maxLength={8000} className={inputClass}/></label>
       {templates.length>0 && <label className="block">Revision of existing document (optional)<select name="revisionOfId" className={inputClass}><option value="">New document</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name} (v{t.versionNumber})</option>)}</select></label>}
-      <p>{master?"Direct uploads start as private drafts with payment waived. Map, test and approve to publish.":"Mapping is an additional paid service. Submitting a request does not authorize a charge. The document is not available for jobs until approved."}</p>
+      <p>{master?"Direct uploads start as private drafts with payment waived. Map, test and approve to publish.":"Submitting a request is free. Standard mapping costs $39.99 per document; complex documents require an approved quote. No payment is withdrawn by this request. Only upload documents you are authorized to share. The document is not available for jobs until approved."}</p>
       <button type="submit" disabled={busy} className={buttonClass}>{busy?"Uploading…":master?"Upload draft":"Submit request"}</button>
     </form>}
     {master && batch.length > 0 && <Link className={buttonClass} href={`/master/templates/map/batch?requestIds=${encodeURIComponent(JSON.stringify(batch))}`}>Map selected requests ({batch.length})</Link>}
@@ -71,6 +71,8 @@ export default function DocumentRequestsPanel({companyId, companyCode, master = 
       <div className="flex flex-wrap justify-between gap-2"><strong>{master && !["APPROVED","CANCELLED","REJECTED"].includes(row.status) && <input type="checkbox" aria-label={`Select ${row.name} for batch mapping`} checked={batch.includes(row.id)} onChange={e=>setBatch(old=>e.target.checked?[...old,row.id]:old.filter(id=>id!==row.id))} className="mr-2"/>}{row.name} ({row.documentFormat})</strong><span className="rounded border px-2 py-1">{label(row.status)}</span></div>
       {master && <p>{row.company.name} · {row.origin==="MASTER"?"Direct upload":`Requested by ${row.submittedByName}`}</p>}
       <p>{new Date(row.createdAt).toLocaleDateString()} · {row.fee===null?"Fee not assigned":`$${Number(row.fee).toFixed(2)}`} · {label(row.paymentStatus)}</p>
+      {row.quoteAcceptedAt && <p>Quote accepted: ${Number(row.quoteAcceptedFee).toFixed(2)}</p>}
+      {!master && canSubmit && row.fee!==null && row.paymentStatus==="UNPAID" && !["APPROVED","CANCELLED","REJECTED"].includes(row.status) && (!row.quoteAcceptedAt || Number(row.quoteAcceptedFee)!==Number(row.fee)) && <button type="button" disabled={busy} className={buttonClass} onClick={()=>{if(window.confirm(`Approve the $${Number(row.fee).toFixed(2)} mapping quote? This does not charge your payment method.`))void action(row.id,{action:"acceptQuote",fee:Number(row.fee)});}}>Approve quote</button>}
       {row.reviewNote && <p className="whitespace-pre-wrap">{row.reviewNote}</p>}
       <div className="flex flex-wrap gap-3">
         {master && <Link className="text-blue-600 underline" href={`/master/document-requests/${row.id}`}>Review / map</Link>}

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { prisma } from "@/lib/prisma";
 import { templateSource, downloadTemplate } from "@/lib/documents/templateStorage";
 import { PDFDocument } from "pdf-lib";
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   const { id } = await context.params;
   const template = await prisma.formTemplate.findUnique({ where: { id } });

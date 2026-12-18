@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import {COMPANY_DOCUMENT_BASE_FEE} from "@/lib/legal/constants";
 import { createHash, randomUUID } from "node:crypto";
 import { requirePrivateCompanyStorage } from "@/lib/documents/privateStorage";
 import { prisma } from "@/lib/prisma";
@@ -93,6 +94,11 @@ export async function PATCH(req: Request, context: Context) {
       if (!note || note.length > 8000) throw new RequestError("Enter the requested information.");
       await update(row, {instructions: (row.instructions + "\nAdditional information: " + note).slice(-8000), status: "SUBMITTED"}); return NextResponse.json({ok: true});
     }
+    if(body.action==="acceptQuote"&&actor.role==="admin"&&row.origin==="COMPANY"){
+      if(row.fee===null||Number(row.fee)!==Number(body.fee)||row.paymentStatus!=="UNPAID")throw new RequestError("Quote has changed or is not payable. Refresh the request.",409);
+      await update(row,{quoteAcceptedFee:row.fee,quoteAcceptedAt:new Date(),quoteAcceptedById:actor.id});
+      return NextResponse.json({ok:true});
+    }
     if (actor.role !== "master") throw new RequestError("Master access required.", 403);
     if (body.action === "review") {
       const status = String(body.status);
@@ -103,7 +109,9 @@ export async function PATCH(req: Request, context: Context) {
       if (fee !== null && (!Number.isFinite(fee) || fee < 0 || fee > 99999999.99 || Math.abs(fee * 100 - Math.round(fee * 100)) > 0.00001)) throw new RequestError("Invalid mapping fee.");
       const reviewNote = String(body.reviewNote ?? "").trim().slice(0,8000);
       if (["REJECTED", "AWAITING_INFORMATION"].includes(status) && !reviewNote) throw new RequestError("Provide an explanation.");
-      await update(row, {status, paymentStatus, fee, reviewNote});
+      const changed=fee!==null?Number(row.fee)!==fee:row.fee!==null;
+      if(row.origin==="COMPANY"&&paymentStatus==="PAID"&&fee!==null&&fee>COMPANY_DOCUMENT_BASE_FEE&&(!row.quoteAcceptedAt||Number(row.quoteAcceptedFee)!==fee))throw new RequestError("The company administrator must accept the exact additional-cost quote before recording payment.");
+      await update(row, {status, paymentStatus, fee, reviewNote,...(changed?{quoteAcceptedAt:null,quoteAcceptedFee:null,quoteAcceptedById:null}:{})});
     } else if (body.action === "map") {
       const mappings = await validate(row, await downloadTemplate("companies", row.sourcePath), body.mappings);
       const mappingSignature = (items: DocumentMapping[]) => JSON.stringify(items.map(m => m.targetType === "cell"

@@ -1,8 +1,7 @@
 import DocumentRequestsPanel from "@/app/components/documents/DocumentRequestsPanel";
 import { prisma } from "@/lib/prisma";
 
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
 
 import { redirect } from "next/navigation";
 import Image from "next/image";
@@ -30,7 +29,7 @@ import {
 // ============================================================
 
 export default async function CompanyInfoPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
 
   if (!session?.user) {
     redirect("/login");

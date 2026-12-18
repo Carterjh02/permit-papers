@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import type { Prisma } from "@prisma/client";
 import {
   ChevronLeft,
@@ -12,7 +12,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import "./master-users.css";
 
 interface PageProps {
@@ -38,7 +38,7 @@ function initials(username: string) {
 }
 
 export default async function MasterUsersPage({ searchParams }: PageProps) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 

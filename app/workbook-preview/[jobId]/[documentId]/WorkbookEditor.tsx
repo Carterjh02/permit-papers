@@ -134,8 +134,8 @@ export default function WorkbookEditor({endpoint}: {endpoint: string}) {
     } catch (err) {setError(err instanceof Error ? err.message : String(err));}
     finally {setSaving(false);}
   }
-  if (!preview) return <main className="wb-shell"><p role={error ? "alert" : "status"} className={error ? "wb-error" : "wb-note"}>{error || "Loading workbook…"}</p>{error && <button className="wb-btn" onClick={() => window.location.reload()}>Retry</button>}</main>;
-  return <main className="wb-shell">
+  if (!preview) return <main id="main-content" tabIndex={-1} className="wb-shell"><p role={error ? "alert" : "status"} className={error ? "wb-error" : "wb-note"}>{error || "Loading workbook…"}</p>{error && <button className="wb-btn" onClick={() => window.location.reload()}>Retry</button>}</main>;
+  return <main id="main-content" tabIndex={-1} className="wb-shell">
     <header className="wb-toolbar">
       <div><strong className="wb-title">{preview.name}</strong><div className="wb-note">{count} changed {count === 1 ? "cell" : "cells"} · Local copy only</div></div>
       <div className="wb-actions">

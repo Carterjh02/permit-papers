@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { redirect, notFound } from "next/navigation";
+import { requirePrivateCompanyStorage } from "@/lib/documents/privateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 import Link from "next/link";
 import { ArrowLeft, Plus, UserRound, MapPin, CalendarDays, FileText } from "lucide-react";
@@ -12,7 +13,7 @@ interface PageProps { params: Promise<{ id: string }> }
 
 export default async function JobPreviewPage({ params }: PageProps) {
   const { id } = await params;
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const job = await prisma.job.findUnique({
@@ -27,6 +28,7 @@ export default async function JobPreviewPage({ params }: PageProps) {
 
   // Generate fresh signed URLs for every page load rather than relying on
   // potentially expired URLs persisted during PDF generation.
+  if(job.documents.some(doc=>doc.templateOutputPath)) await requirePrivateCompanyStorage();
   const previews = await Promise.all(
     job.documents
       .filter((document) => Boolean(document.templateOutputPath?.startsWith(`${job.company.companyCode}/jobs/${job.jobNumber}/`)))

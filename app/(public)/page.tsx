@@ -734,8 +734,8 @@ export default function HomePage() {
 
             {/* Pricing disclaimer */}
             <p className="mx-auto mt-4 max-w-3xl text-center text-xs text-[#4a5b75]">
-              * One-time setup fee applies to company-specific documents.
-              All plans are billed monthly.
+              * Company-specific document mapping starts at $39.99 per document. Complex forms require an approved quote.
+              Plans are priced monthly. Online billing is not yet connected.
             </p>
 
             {/* Full comparison */}

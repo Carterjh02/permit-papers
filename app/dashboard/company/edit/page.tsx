@@ -1,8 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { redirect } from "next/navigation";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
 import EditCompanyClient from "./EditCompanyClient";
@@ -18,7 +18,7 @@ interface AuthUser {
 }
 
 export default async function CompanyAdminEditPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
 
   const user = session.user as AuthUser;

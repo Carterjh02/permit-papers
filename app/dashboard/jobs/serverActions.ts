@@ -1,5 +1,8 @@
 "use server";
 
+import {consumeLimit} from "@/lib/security/throttle";
+import {verifyImage,removeObjects} from "@/lib/security/files";
+import {cleanStoragePath} from "@/lib/documents/templateStorage";
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { downloadTemplate, templateSource, templateWhere } from "@/lib/documents/templateStorage";
@@ -9,15 +12,15 @@ import { eligibilityInclude, selectEligible } from "@/lib/documents/documentAcce
 import { requirePrivateCompanyStorage } from "@/lib/documents/privateStorage";
 import { XLSX_MIME } from "@/lib/documents/excel";
 import { uploadPdf } from "@/lib/uploadPdf";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import { revalidatePath } from "next/cache";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import { redirect, notFound } from "next/navigation";
 import { formatJobFields, formatCompanyFields, CompanyFields } from "@/lib/utils/formatters";
 import { parseCustomerSnippet } from "@/lib/customerSnippet";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
 import { FormattingPreferences } from "@/lib/utils/formatters";
-import { ParsedPAData } from "@/lib/propertyAppraiser/types";
+
 
 /* -----------------------------------------------------------
    GENERATE PREVIEWS
@@ -31,8 +34,10 @@ export async function generatePreviews(jobId: string) {
 
   if (!job) throw new Error("Job not found.");
 
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session || !(session.user.role === "master" || session.user.companyId === job.companyId)) throw new Error("Forbidden.");
+  await requirePrivateCompanyStorage();
+  if (!(await consumeLimit("generate",session.user.id,35,60))) throw new Error("Too many document requests. Try again shortly.");
   const companyCode = job.company.companyCode;
   const jobNumber = job.jobNumber;
 
@@ -174,24 +179,12 @@ export async function generatePreviews(jobId: string) {
         if (error) throw new Error("Workbook storage failed: " + error.message);
       }
 
-      // 7. Signed URL
-      const { data: signedUrlData, error: signedUrlError } =
-        await supabaseServer.storage
-          .from("companies")
-          .createSignedUrl(outputPath, 60 * 60);
-  
-      if (signedUrlError) {
-        console.error("❌ Signed URL error:", signedUrlError);
-      }
-  
-      const signedUrl = signedUrlData?.signedUrl ?? null;
-  
       // 8. Update DB
       await prisma.jobDocument.update({
         where: { id: doc.id },
         data: {
           templateOutputPath: outputPath,
-          templateSignedUrl: signedUrl,
+          templateSignedUrl: null,
           generationStatus: "COMPLETED", generationError: null, generatedAt: new Date(),
         },
       });
@@ -224,7 +217,7 @@ function parsePrice(raw: string | null): number {
    CREATE MINIMAL JOB
 ----------------------------------------------------------- */
 export async function createMinimalJob(companyId: string, createdBy: string) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) throw new Error("Not authenticated.");
 
   const user = session.user;
@@ -239,6 +232,11 @@ export async function createMinimalJob(companyId: string, createdBy: string) {
   });
   if (!company) throw new Error("Company not found.");
 
+  const safeCompany = cleanStoragePath(company.companyCode);
+  if (safeCompany.includes("/")) throw new Error("Invalid company storage code.");
+  if (!(await consumeLimit("create-job",user.id,35,60))) throw new Error("Too many job creations. Please try again shortly.");
+  await requirePrivateCompanyStorage();
+
   // Lock the company record while allocating the local number. All create paths
   // in this feature use this function, so simultaneous searches cannot collide.
   const job = await prisma.$transaction(async (tx) => {
@@ -250,10 +248,13 @@ export async function createMinimalJob(companyId: string, createdBy: string) {
       orderBy: { jobNumber: "desc" },
       select: { jobNumber: true },
     });
+    const current = await tx.company.findUniqueOrThrow({where:{id:companyId},select:{nextJobNumber:true}});
+    const nextNumber=Math.max(current.nextJobNumber,(lastJob?.jobNumber??0)+1);
+    await tx.company.update({where:{id:companyId},data:{nextJobNumber:nextNumber+1}});
     return tx.job.create({
       data: {
         companyId,
-        jobNumber: (lastJob?.jobNumber ?? 0) + 1,
+        jobNumber: nextNumber,
         createdBy: user.username,
         description: "",
         status: "new",
@@ -261,7 +262,6 @@ export async function createMinimalJob(companyId: string, createdBy: string) {
     });
   });
 
-  const safeCompany = company.companyCode.replace(/[^a-zA-Z0-9-_]/g, "");
   const { error: storageError } = await supabaseServer.storage
     .from("companies")
     .upload(`${safeCompany}/jobs/${job.jobNumber}/.keep`, new Uint8Array(), {
@@ -278,54 +278,8 @@ export async function createMinimalJob(companyId: string, createdBy: string) {
   };
 }
 
-interface PADataResultFromEdge {
-  county: "broward" | "palmbeach" | "saintlucie" | "miamidade" | "seminole";
-  parsed: ParsedPAData;
-  jobId: string;
-  jobNumber: number;
-  companyCode: string;
-}
-
-export async function savePADataAction(jobId: string, paData: PADataResultFromEdge) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user) throw new Error("Not authenticated.");
-  const job = await prisma.job.findUnique({ where: { id: jobId } });
-  if (!job) notFound();
-  const user = session.user;
-  const permitted = user.role === "master" ||
-    user.companyId === job.companyId ||
-    user.activeCompanyId === job.companyId;
-  if (!permitted) throw new Error("Not authorized to modify this job.");
-  const { parsed } = paData;
-
-  /* -----------------------------------------------------------
-     SAVE PARSED DATA DIRECTLY
-  ----------------------------------------------------------- */
-
-  await prisma.job.update({
-    where: { id: jobId },
-    data: {
-      customerName: parsed.ownerName ?? null,
-      customerAddress: parsed.street ?? null,
-      customerCity: parsed.city ?? null,
-      customerState: "FL",
-      customerZip: parsed.zip ?? null,
-      taxFolioNumber: parsed.folio ?? null,
-      legalDescription: parsed.legalDescription ?? null,
-
-      // HTML is no longer stored
-      paHtmlPath: undefined,
-    },
-  });
-
-  return {
-    ...paData,
-    parsed,
-  };
-}
-
 // CRM snippet OCR is intentionally separate from property-appraiser parsing.
-export async function parseCustomerInfo(text: string) {
+async function parseCustomerInfo(text: string) {
   return parseCustomerSnippet(text);
 }
 
@@ -338,17 +292,18 @@ export async function uploadSnippetImmediately(jobId: string, file: File) {
     include: { company: true },
   });
   if (!job) throw new Error("Job not found.");
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) throw new Error("Not authenticated.");
   const allowed = session.user.role === "master" ||
-    session.user.companyId === job.companyId ||
-    session.user.activeCompanyId === job.companyId;
+    session.user.companyId === job.companyId;
   if (!allowed) throw new Error("Not authorized to upload to this job.");
 
-  const mime =
-    file.type && file.type.startsWith("image/") ? file.type : "image/png";
-
-  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!(file instanceof File) || file.size>4*1024*1024 || !["image/png","image/jpeg"].includes(file.type)) throw new Error("Choose a PNG or JPEG image up to 4 MB.");
+  if (!(await consumeLimit("snippet",session.user.id,20,60))) throw new Error("Too many snippet uploads. Try again shortly.");
+  await requirePrivateCompanyStorage();
+  const mime=file.type;
+  const buffer=Buffer.from(await file.arrayBuffer());
+  verifyImage(buffer,mime);
 
   const path = `${job.company.companyCode}/jobs/${job.jobNumber}/snippet.png`;
 
@@ -409,12 +364,12 @@ export async function uploadSnippetImmediately(jobId: string, file: File) {
   // The existing job form save action persists the reviewed contact/address data.
   await prisma.job.update({
     where: { id: jobId },
-    data: { snippetPath: path, snippetSignedUrl },
+    data: { snippetPath: path, snippetSignedUrl: null },
   });
 
   return {
     signedUrl: snippetSignedUrl,
-    ocrText: fullText,
+    ocrText: undefined,
     parsed,
     jobNumber: job.jobNumber,
     companyCode: job.company.companyCode,
@@ -425,7 +380,7 @@ export async function uploadSnippetImmediately(jobId: string, file: File) {
    UPDATE JOB
 ----------------------------------------------------------- */
 export async function updateJobAction(formData: FormData) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const user = session.user;
@@ -633,7 +588,7 @@ export async function updateJobAction(formData: FormData) {
    ADD TEMPLATE TO JOB
 ----------------------------------------------------------- */
 export async function addTemplateAction(jobId: string, path: string) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const user = session.user;
@@ -678,7 +633,7 @@ export async function addTemplateAction(jobId: string, path: string) {
    REMOVE TEMPLATE FROM JOB
 ----------------------------------------------------------- */
 export async function removeTemplateAction(jobDocumentId: string) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const doc = await prisma.jobDocument.findUnique({
@@ -705,87 +660,31 @@ export async function removeTemplateAction(jobDocumentId: string) {
    DELETE JOB
 ----------------------------------------------------------- */
 export async function deleteJobAction(jobId: string) {
-  const session = await getServerSession(authOptions);
-  if (!session) throw new Error("Not authenticated");
-
-  const supabase = supabaseServer;
-
-  try {
-    // 1. Fetch job + company
-    const job = await prisma.job.findUnique({
-      where: { id: jobId },
-      include: { company: true },
-    });
-
-    if (!job) throw new Error("Job not found");
-    const allowed = session.user.role === "master" ||
-      session.user.companyId === job.companyId;
-    if (!allowed) {
-      throw new Error("Not authorized to delete this job.");
-    }
-
-    const companyCode = job.company.companyCode;
-    const jobNumber = job.jobNumber;
-
-    // 2. Correct Supabase folder path (NO 'companies' folder — bucket root)
-    const folderPath = `${companyCode}/jobs/${jobNumber}`;
-
-    // 3. List files inside the folder
-    const { data: list, error: listError } = await supabase.storage
-      .from("companies")
-      .list(folderPath);
-
-    if (listError) {
-      console.error("❌ Supabase list error:", listError);
-    }
-
-    // 4. Delete files if any exist
-    if (list && list.length > 0) {
-      const filesToDelete = list.map((f: { name: string }) => `${folderPath}/${f.name}`);
-
-      const { error: deleteFilesError } = await supabase.storage
-        .from("companies")
-        .remove(filesToDelete);
-
-      if (deleteFilesError) {
-        console.error("❌ Supabase delete files error:", deleteFilesError);
-      }
-    }
-
-    // 5. Attempt to delete the folder itself
-    const { error: deleteFolderError } = await supabase.storage
-      .from("companies")
-      .remove([`${folderPath}/`]);
-
-    if (deleteFolderError) {
-      console.error("❌ Supabase delete folder error:", deleteFolderError);
-    }
-
-    // 6. Delete job documents
-    await prisma.jobDocument.deleteMany({
-      where: { jobId },
-    });
-
-    // 7. Delete job row
-    await prisma.job.delete({
-      where: { id: jobId },
-    });
-
-    // 8. Refresh dashboard
-    revalidatePath("/dashboard");
-
-    return { success: true };
-  } catch (err) {
-    console.error("❌ deleteJobAction error:", err);
-    throw err;
-  }
+  const session=await getVerifiedSession();
+  if (!session || session.user.role!=="admin" || !session.user.companyId) throw new Error("Only company administrators can permanently delete jobs.");
+  const job=await prisma.job.findFirst({where:{id:jobId,companyId:session.user.companyId},include:{company:true}});
+  if (!job) throw new Error("Job not found.");
+  // Older data permitted duplicate local numbers; do not delete another job's shared prefix.
+  if(await prisma.job.count({where:{companyId:job.companyId,jobNumber:job.jobNumber}})>1)throw new Error("Duplicate local job numbers require support cleanup.");
+  const prefix=`${job.company.companyCode}/jobs/${job.jobNumber}`;
+  await removeObjects("companies",prefix);
+  const {data:buckets,error}=await supabaseServer.storage.listBuckets();
+  if(error)throw new Error("Storage inventory unavailable; retry deletion.");
+  if(buckets?.some(bucket=>bucket.name==="generated")) await removeObjects("generated",`jobs/${job.id}`);
+  await prisma.$transaction(async tx=>{
+    await tx.jobFile.deleteMany({where:{jobId}});
+    await tx.jobDocument.deleteMany({where:{jobId}});
+    await tx.job.delete({where:{id:jobId,companyId:job.companyId}});
+  });
+  revalidatePath("/dashboard");
+  return {success:true};
 }
 
 /* -----------------------------------------------------------
    CREATE JOB (FULL SAVE)
 ----------------------------------------------------------- */
 export async function createJobAction(formData: FormData) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   const companyId = String(formData.get("company_id") ?? "");
   if (!companyId) notFound();

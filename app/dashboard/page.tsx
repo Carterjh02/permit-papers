@@ -2,8 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { redirect } from "next/navigation";
 
 import JobsTable, {
@@ -56,7 +56,7 @@ export default async function DashboardPage({
   // AUTHENTICATION
   // ==========================================================
 
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   const user = session?.user as SessionUser | undefined;
 
   if (!user) {
@@ -375,6 +375,7 @@ export default async function DashboardPage({
         totalPages={totalPages}
 
         preferenceKey={`${user.id}:${companyId}`}
+        canDelete={user.role==="admin"}
       />
 
     </div>

@@ -1,5 +1,6 @@
 "use server";
 
+import {requireMasterPage} from "@/lib/security/session";
 import Link from "next/link";
 import { CloudUpload } from "lucide-react";
 import TreeWrapper from "./TreeWrapper";
@@ -80,6 +81,7 @@ async function buildTree(
 }
 
 export default async function MasterTemplatesPage() {
+  await requireMasterPage();
   // Keep the two real storage buckets and their existing tree structure.
   const [templatesRoot, companiesRoot] = await Promise.all([
     buildTree("templates", ""),

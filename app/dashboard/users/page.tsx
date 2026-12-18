@@ -6,9 +6,7 @@ import Link from "next/link";
 
 import { redirect } from "next/navigation";
 
-import { getServerSession } from "next-auth";
-
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
 
 import {
   ChevronLeft,
@@ -72,7 +70,7 @@ export default async function AdminUsersPage({
   // AUTHENTICATION
   // ==========================================================
 
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
 
   if (!session?.user) {
     redirect("/login");

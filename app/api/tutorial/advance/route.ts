@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { getSectionStepCount } from "@/lib/tutorial/getSectionStepCount";
 import { getNextSection } from "@/lib/tutorial/getNextSection";
 
 export async function POST() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }

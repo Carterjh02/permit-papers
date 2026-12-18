@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import { redirect } from "next/navigation";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import { prisma } from "@/lib/prisma";
 import MasterShell from "./MasterShell";
 import { isPortalTheme } from "@/lib/preferences/portalTheme";
@@ -12,7 +12,7 @@ interface MasterLayoutProps {
 }
 
 export default async function MasterLayout({ children }: MasterLayoutProps) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
 
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");

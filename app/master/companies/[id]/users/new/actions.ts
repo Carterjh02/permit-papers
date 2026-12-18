@@ -1,32 +1,10 @@
 "use server";
-
-import { prisma } from "@/lib/prisma";
-import { redirect, notFound } from "next/navigation";
-import bcrypt from "bcryptjs";
-
-export async function createUserAction(formData: FormData) {
-  const companyId = formData.get("company_id") as string;
-
-  const company = await prisma.company.findUnique({
-    where: { id: companyId },
-  });
-
-  if (!company) notFound();
-
-  const username = formData.get("username") as string;
-  const password = formData.get("password") as string;
-  const role = formData.get("role") as string;
-
-  const passwordHash = await bcrypt.hash(password, 10);
-
-  await prisma.user.create({
-    data: {
-      username,
-      passwordHash,
-      role,
-      companyId: company.id,
-    },
-  });
-
-  redirect(`/master/companies/${company.id}`);
+import { redirect } from "next/navigation";
+import {requireMasterPage} from "@/lib/security/session";
+import {createAccount} from "@/lib/security/accounts";
+export async function createUserAction(formData:FormData) {
+  const current=await requireMasterPage();
+  const companyId=String(formData.get("company_id")??"");
+  await createAccount(current.user,{companyId,username:String(formData.get("username")??""),email:null,password:String(formData.get("password")??""),role:formData.get("role")});
+  redirect("/master/companies/"+encodeURIComponent(companyId));
 }

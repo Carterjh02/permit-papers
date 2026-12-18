@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import {COMPANY_DOCUMENT_BASE_FEE} from "@/lib/legal/constants";
+import {consumeLimit} from "@/lib/security/throttle";
 import { randomUUID } from "node:crypto";
 import { requirePrivateCompanyStorage } from "@/lib/documents/privateStorage";
 import { prisma } from "@/lib/prisma";
@@ -23,7 +25,7 @@ export async function GET(req: Request) {
     const requested = query.get("companyId") || byCode?.id;
     const companyId = actor.role === "master" ? requested || undefined : actor.companyId;
     if (actor.role !== "master" && !companyId) throw new RequestError("No company assigned.", 403);
-    const requests = await prisma.companyDocumentRequest.findMany({where: {...(companyId ? {companyId} : {}), ...(actor.role !== "master" ? {OR: [{origin: "COMPANY"}, {status: "APPROVED"}]} : {})}, orderBy: {createdAt: "desc"}, select: {id: true, companyId: true, company: {select: {name: true}}, submittedByName: true, origin: true, name: true, description: true, instructions: true, originalName: true, documentFormat: true, status: true, fee: true, paymentStatus: true, reviewNote: true, createdAt: true, approvedTemplateId: true, revisionOfId: true}});
+    const requests = await prisma.companyDocumentRequest.findMany({where: {...(companyId ? {companyId} : {}), ...(actor.role !== "master" ? {OR: [{origin: "COMPANY"}, {status: "APPROVED"}]} : {})}, orderBy: {createdAt: "desc"}, select: {id: true, companyId: true, company: {select: {name: true}}, submittedByName: true, origin: true, name: true, description: true, instructions: true, originalName: true, documentFormat: true, status: true, fee: true, quoteAcceptedFee:true,quoteAcceptedAt:true, paymentStatus: true, reviewNote: true, createdAt: true, approvedTemplateId: true, revisionOfId: true}});
     const companies = actor.role === "master" ? await prisma.company.findMany({select: {id: true, name: true, companyCode: true}, orderBy: {name: "asc"}}) : [];
     const templateCompanyId = companyId || (actor.role === "master" ? query.get("templateCompanyId") : null);
     const company = templateCompanyId ? await prisma.company.findUnique({where: {id: templateCompanyId}, select: {id: true, companyCode: true}}) : null;
@@ -35,6 +37,7 @@ export async function POST(req: Request) {
   try {
     const actor = await documentActor();
     if (actor.role !== "admin" && actor.role !== "master") throw new RequestError("Company administrator access required.", 403);
+    if (!(await consumeLimit("mapping-upload",actor.id,15,60))) throw new RequestError("Too many document requests.",429);
     const form = await req.formData();
     const companyId = actor.role === "master" ? String(form.get("companyId") ?? "") : actor.companyId;
     if (!companyId) throw new RequestError("Select a company.");
@@ -63,7 +66,7 @@ export async function POST(req: Request) {
     const {error} = await storage.upload(sourcePath, bytes, {upsert: false, contentType: format === "PDF" ? "application/pdf" : XLSX_MIME});
     if (error) throw new RequestError("Storage upload failed: " + error.message);
     try {
-      const request = await prisma.companyDocumentRequest.create({data: {id, companyId, submittedById: actor.id, submittedByName: actor.username, origin: actor.role === "master" ? "MASTER" : "COMPANY", name, description, instructions, originalName: file.name.slice(0,255), sourcePath, documentFormat: format, revisionOfId, mappings: [], status: actor.role === "master" ? "MAPPING" : "SUBMITTED", paymentStatus: actor.role === "master" ? "WAIVED" : "UNPAID"}});
+      const request = await prisma.companyDocumentRequest.create({data: {id, companyId, submittedById: actor.id, submittedByName: actor.username, origin: actor.role === "master" ? "MASTER" : "COMPANY", name, description, instructions, originalName: file.name.slice(0,255), sourcePath, documentFormat: format, revisionOfId, mappings: [], status: actor.role === "master" ? "MAPPING" : "SUBMITTED", paymentStatus: actor.role === "master" ? "WAIVED" : "UNPAID", fee: actor.role==="master"?null:COMPANY_DOCUMENT_BASE_FEE}});
       return NextResponse.json({id: request.id}, {status: 201});
     } catch (error) { await storage.remove([sourcePath]); throw error; }
   } catch (error) { return errorResponse(error); }

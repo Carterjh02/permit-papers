@@ -17,7 +17,7 @@ export default function MasterShell({ children, userId, displayName, requestCoun
     <div className="master-root" data-theme={theme} data-theme-storage-key={portalThemeKey("master", userId) ?? undefined}
       data-font="inter" data-density="comfortable">
       <MasterNav displayName={displayName} requestCount={requestCount} toggleTheme={() => setTheme(theme === "light" ? "dark" : "light")} />
-      <main id="master-content" className="master-main">{children}</main>
+      <main id="main-content" tabIndex={-1} className="master-main">{children}</main>
     </div>
   );
 }

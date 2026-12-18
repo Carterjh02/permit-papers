@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { supabaseServer } from "@/lib/supabaseServer";
 import { prisma } from "@/lib/prisma";
 import { companyTemplateAllowed, eligibilityInclude, templateWhere } from "@/lib/documents/documentAccess";
 import { cleanStoragePath } from "@/lib/documents/templateStorage";
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   try {
     const { bucket, path, jobMode } = await req.json();

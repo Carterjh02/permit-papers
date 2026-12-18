@@ -496,8 +496,7 @@ export default function ContactPage() {
                   </label>
 
                   <p className="text-xs leading-relaxed text-[#63738c]">
-                    Please do not include passwords, payment
-                    information, or sensitive customer records.
+                    Please do not include passwords, payment information, or sensitive customer records. See our <Link href="/privacy" className="underline text-blue-800">Privacy Policy</Link> for how we handle correspondence.
                   </p>
 
                   {/* SUBMIT */}

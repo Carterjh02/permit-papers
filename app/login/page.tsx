@@ -217,7 +217,9 @@ export default function LoginPage() {
 
       // Preserve existing role-based navigation.
 
-      if (session.user.role === "master") {
+      if (!session.user.policyAccepted && session.user.role !== "master") {
+        router.push("/policy-acceptance");
+      } else if (session.user.role === "master") {
         router.push("/master");
       } else {
         router.push("/dashboard");
@@ -288,7 +290,7 @@ export default function LoginPage() {
           MAIN LOGIN SECTION
          ====================================================== */}
 
-      <main className="relative flex flex-1 items-center overflow-hidden bg-gradient-to-br from-[#f8fbff] via-[#eaf4ff] to-[#d9eaff] py-[clamp(3rem,6vw,6rem)]">
+      <main id="main-content" tabIndex={-1} className="relative flex flex-1 items-center overflow-hidden bg-gradient-to-br from-[#f8fbff] via-[#eaf4ff] to-[#d9eaff] py-[clamp(3rem,6vw,6rem)]">
 
         {/* DECORATIVE BACKGROUND */}
 

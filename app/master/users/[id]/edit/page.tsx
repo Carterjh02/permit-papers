@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import bcrypt from "bcryptjs";
 import { ArrowLeft, Save, Trash2, UserRound } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import { MasterEditUserPasswords, MasterConfirmDeleteButton } from "../../MasterUserFields";
 import "../../master-users.css";
 
@@ -16,7 +16,7 @@ interface PageProps {
 
 export default async function MasterEditUserPage({ params }: PageProps) {
   const { id } = await params;
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
@@ -28,7 +28,7 @@ export default async function MasterEditUserPage({ params }: PageProps) {
 
   async function updateUser(formData: FormData) {
     "use server";
-    const currentSession = await getServerSession(authOptions);
+    const currentSession = await getVerifiedSession();
     if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }
@@ -40,8 +40,8 @@ export default async function MasterEditUserPage({ params }: PageProps) {
     if (password && password.length < 6) throw new Error("New password must have at least 6 characters.");
     if (password !== confirmPassword) throw new Error("Passwords do not match.");
 
-    const data: { username: string; email: string | null; passwordHash?: string } = { username, email };
-    if (password) data.passwordHash = await bcrypt.hash(password, 10);
+    const data: { username: string; email: string | null; passwordHash?: string; authVersion?: {increment:number} } = { username, email };
+    if (password) { if(password.length<8 || new TextEncoder().encode(password).length>72)throw new Error("Password must be 8 to 72 UTF-8 bytes."); data.passwordHash = await bcrypt.hash(password,12); data.authVersion={increment:1}; }
 
     await prisma.user.update({ where: { id }, data });
     redirect("/master/users");
@@ -49,7 +49,7 @@ export default async function MasterEditUserPage({ params }: PageProps) {
 
   async function deleteUser() {
     "use server";
-    const currentSession = await getServerSession(authOptions);
+    const currentSession = await getVerifiedSession();
     if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }

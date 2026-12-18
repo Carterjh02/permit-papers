@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import {
   ArrowRight,
   ArrowUp,
@@ -148,7 +148,7 @@ export default async function MasterHome({
   searchParams?: Promise<{ range?: string | string[] }>;
 }) {
   // Preserve the original master-only authorization check.
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 

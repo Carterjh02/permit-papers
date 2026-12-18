@@ -41,3 +41,19 @@ yarn-error.log*
 next-env.d.ts
 
 /lib/generated/prisma
+
+# Private developer and test artifacts
+/debug/
+/audit-output/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+*.zip
+*.key
+*.pfx
+*.p12
+/playwright-report/
+/test-results/

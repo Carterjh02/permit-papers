@@ -14,6 +14,8 @@ import PublicFooter from "../(public)/PublicFooter";
 // TYPES
 // ============================================================
 
+import { POLICY_VERSION } from "@/lib/legal/constants";
+
 type PlanId = "lite" | "pro" | "enterprise";
 
 // ============================================================
@@ -349,6 +351,9 @@ export default function SignupPage() {
           username,
           email,
           password,
+          agreePolicy: formData.get("agreePolicy") === "on",
+          confirmEligibility: formData.get("confirmEligibility") === "on",
+          agreementVersion: POLICY_VERSION,
         }),
       });
 
@@ -422,7 +427,7 @@ export default function SignupPage() {
         aria-hidden="true"
       />
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
 
         {/* ====================================================
             INTRODUCTION
@@ -577,8 +582,7 @@ export default function SignupPage() {
             </div>
 
             <p className="mt-6 text-center text-xs text-[#60718a]">
-              All prices are monthly. Feature availability
-              and additional setup fees may apply.
+              All prices are monthly. Company-specific document mapping starts at $39.99 per document; additional complexity requires an approved quote before payment.
             </p>
 
           </div>
@@ -756,7 +760,7 @@ export default function SignupPage() {
 
             <p className="mt-4 text-center text-xs leading-relaxed text-[#60718a]">
               * Company-specific documents require an additional
-              one-time setup fee. Drawing Tool access is
+              one-time $39.99 base fee per company-specific document, with an approved quote for additional complexity. Drawing Tool access is
               coming soon.
             </p>
 
@@ -792,7 +796,7 @@ export default function SignupPage() {
                 <p className="mt-2 text-2xl font-extrabold text-[#086df2]">
                   $49.99
                   <span className="ml-2 text-sm font-medium text-[#52627b]">
-                    One-Time Fee
+                    From $39.99 per document
                   </span>
                 </p>
 
@@ -1069,7 +1073,7 @@ export default function SignupPage() {
 
                     </span>
 
-                    <span className="mt-1 block text-xs font-normal text-[#73829a]">
+                    <span className="mt-1 block text-xs font-normal text-[#52627b]">
                       Use at least 8 characters.
                     </span>
                   </label>
@@ -1117,6 +1121,10 @@ export default function SignupPage() {
                     </span>
                   </label>
 
+                  <div className="space-y-3 rounded-lg border border-[#d5e2f3] p-4 text-sm leading-relaxed text-[#334155]">
+                    <label className="flex items-start gap-3"><input required name="confirmEligibility" type="checkbox" className="mt-1"/> <span>I am at least 18 years old, using PermitPapers for business or professional purposes, and authorized to register this company.</span></label>
+                    <label className="flex items-start gap-3"><input required name="agreePolicy" type="checkbox" className="mt-1"/> <span>I agree to the <Link className="underline text-[#0055c8]" href="/terms" target="_blank">Terms of Service</Link> and acknowledge the <Link className="underline text-[#0055c8]" href="/privacy" target="_blank">Privacy Policy</Link> and <Link className="underline text-[#0055c8]" href="/refunds" target="_blank">Refund &amp; Cancellation Policy</Link>.</span></label>
+                  </div>
                   {/* SUBMIT */}
 
                   <button

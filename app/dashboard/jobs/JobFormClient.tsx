@@ -696,7 +696,7 @@ return (
         <div className="pp-modal-card" role="dialog" aria-modal="true" aria-label="Upload customer snippet"
           onPaste={handleSnippetPaste} onKeyDown={event => { if (event.key === "Escape") closeSnippetChoice(); }}>
           <h2 className="text-xl font-bold">Upload Customer Snippet</h2>
-          <p className="mt-2 mb-4 text-sm opacity-70">Choose a PNG or JPEG image from your clipboard or device.</p>
+          <p className="mt-2 mb-4 text-sm opacity-70">Choose a PNG or JPEG up to 4 MB. The image is stored with the job and sent to Google Cloud Vision for text recognition; crop unrelated personal information and upload only what you are authorized to share.</p>
           {clipboardHint && (
             <div className="mb-4 space-y-2">
               <p role="status" className="text-sm text-amber-700">{clipboardHint}</p>
@@ -1220,6 +1220,7 @@ return (
           ))}
         </section>
 
+        <p className="text-sm">Review all customer and property information before saving, and verify generated documents before signing or submitting them.</p>
         {/* Preserve the working Save & Preview server action. Draft persistence is not wired yet. */}
         <div className="pp-job-save-bar">
           <button type="button" disabled className="pp-btn-outline" title="Draft-only saving will be available after the persistence flow is added">

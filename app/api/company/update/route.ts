@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getToken, type GetTokenParams } from "next-auth/jwt";
+import { getVerifiedSession } from "@/lib/security/session";
+import {verifyImage} from "@/lib/security/files";
+import {requirePrivateCompanyStorage} from "@/lib/documents/privateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { formatCompanyFields } from "@/lib/utils/formatters";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
@@ -9,10 +11,7 @@ export async function POST(req: Request) {
   // -----------------------------
   // 1. Auth
   // -----------------------------
-  const token = await getToken({
-    req: req as unknown as GetTokenParams["req"],
-    secret: process.env.NEXTAUTH_SECRET,
-  });
+  const token = (await getVerifiedSession())?.user;
 
   if (!token) {
     return new NextResponse("Unauthorized", { status: 401 });
@@ -27,15 +26,20 @@ export async function POST(req: Request) {
     return new NextResponse("No company selected", { status: 400 });
   }
 
-  if (role === "user") {
+  if (role !== "admin" && role !== "master") {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
   // -----------------------------
   // 2. Parse JSON body
   // -----------------------------
-  const body = await req.json();
+  const body = await req.json().catch(()=>null);
+  if(!body||typeof body!=="object"||Array.isArray(body)||Object.entries(body).some(([k,v])=>k!=="logo" && (typeof v!=="string"&&v!==null || typeof v==="string"&&v.length>4000)))return NextResponse.json({error:"Invalid company fields."},{status:400});
 
+  const currentCompany=await prisma.company.findUnique({where:{id:companyId},select:{companyCode:true}});
+  if(!currentCompany)return NextResponse.json({error:"Company not found."},{status:404});
+  if(["role","companyId","activeCompanyId","id"].some(k=>Object.hasOwn(body,k)) || (body.companyCode!==undefined && body.companyCode!==currentCompany.companyCode))return NextResponse.json({error:"Company identity is not editable."},{status:400});
+  if(!/^[A-Za-z0-9_-][A-Za-z0-9 _-]*$/.test(currentCompany.companyCode))return NextResponse.json({error:"Invalid company storage code. Contact support."},{status:400});
   // -----------------------------
   // 3. Load formatting preferences
   // -----------------------------
@@ -82,6 +86,7 @@ export async function POST(req: Request) {
       );
     }
   
+    if((logo.data as string).length>4_300_000)return NextResponse.json({error:"Logo exceeds 3 MB."},{status:400});
     const buffer = Buffer.from(
       logo.data,
       "base64"
@@ -97,6 +102,7 @@ export async function POST(req: Request) {
       );
     }
   
+    try{verifyImage(buffer,logo.type,3*1024*1024);await requirePrivateCompanyStorage();}catch{return NextResponse.json({error:"Invalid logo or storage privacy configuration."},{status:400});}
     // Read the company code from the database rather
     // than trusting a path supplied by the browser.
   

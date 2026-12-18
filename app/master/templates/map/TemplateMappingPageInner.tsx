@@ -160,7 +160,7 @@ export default function TemplateMappingPageInner() {
       {pdfUrl && (
         <div className="border rounded p-4">
           <h2 className="text-lg font-semibold mb-2">PDF Preview</h2>
-          <iframe src={pdfUrl} className="w-full h-[600px] border" />
+          <iframe title="PDF template preview" src={pdfUrl} className="w-full h-[600px] border" />
         </div>
       )}
 

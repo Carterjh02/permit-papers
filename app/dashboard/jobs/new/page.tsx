@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -14,7 +14,7 @@ import {
 } from "../serverActions";
 
 export default async function NewJobPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const user = session.user;

@@ -73,7 +73,7 @@ function PasswordInput({
           placeholder={placeholder}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          minLength={6}
+          minLength={8}
           required={required}
           autoComplete="new-password"
           className="mu-input"
@@ -140,7 +140,7 @@ export function MasterNewUserFields({ companies }: { companies: CompanyOption[] 
             <PasswordInput id="mu-new-password" name="password" label="Password" placeholder="Enter password" value={password} onChange={setPassword} required />
             <PasswordInput id="mu-new-password-confirm" name="confirmPassword" label="Confirm Password" placeholder="Confirm password" value={confirmPassword} onChange={setConfirmPassword} required />
             {passwordsDiffer && <p className="mu-error" role="alert">Passwords must match.</p>}
-            <div className="mu-info-note"><Info size={19} /><span>Passwords must be at least 6 characters long.</span></div>
+            <div className="mu-info-note"><Info size={19} /><span>Passwords must be at least 8 characters long.</span></div>
           </div>
         </section>
       </div>

@@ -98,7 +98,7 @@ export default function TemplateMappingPage() {
   useEffect(() => {
     const load = async () => {
       const [fieldsRes, mappingsRes] = await Promise.all([
-        fetch(`/api/forms/templates/${templateId}/fields`),
+        fetch(`/master/templates/${templateId}/fields`),
         fetch(`/api/forms/templates/${templateId}/mappings`),
       ]);
 

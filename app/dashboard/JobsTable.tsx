@@ -84,6 +84,7 @@ type Props = {
   totalPages: number;
 
   preferenceKey: string;
+  canDelete: boolean;
 };
 
 // ============================================================
@@ -222,6 +223,7 @@ export default function JobsTable({
   total,
   totalPages,
   preferenceKey,
+  canDelete,
 }: Props) {
   const router = useRouter();
 
@@ -891,6 +893,7 @@ export default function JobsTable({
                     <JobActions
                       jobId={job.id}
                       jobNumber={job.jobNumber}
+                      canDelete={canDelete}
                     />
 
                   </td>

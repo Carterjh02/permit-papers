@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import { ArrowLeft } from "lucide-react";
+import { validNewCompanyCode } from "@/lib/security/rules";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
+import {verifyImage} from "@/lib/security/files";
+import {requirePrivateCompanyStorage} from "@/lib/documents/privateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { formatCompanyFields } from "@/lib/utils/formatters";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
@@ -12,14 +15,14 @@ import MasterCompanyForm from "../MasterCompanyForm";
 import "../master-companies.css";
 
 export default async function MasterNewCompanyPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
   async function createCompany(formData: FormData) {
     "use server";
 
-    const currentSession = await getServerSession(authOptions);
+    const currentSession = await getVerifiedSession();
     if (!currentSession?.user) redirect("/login");
     if (currentSession.user.role !== "master") redirect("/dashboard");
 
@@ -56,10 +59,12 @@ export default async function MasterNewCompanyPage() {
     if (!raw.name || !raw.companyCode) {
       throw new Error("Company name and company code are required.");
     }
-    if (!/^[a-zA-Z0-9_-]+$/.test(raw.companyCode)) {
+    raw.companyCode = raw.companyCode.toUpperCase();
+    if (!validNewCompanyCode(raw.companyCode)) {
       throw new Error("Company code may contain only letters, numbers, hyphens, and underscores.");
     }
 
+    if (await prisma.company.findFirst({where:{companyCode:{equals:raw.companyCode,mode:"insensitive"}},select:{id:true}})) throw new Error("Company code already exists.");
     const prefs = await loadPreferences({
       userId: currentSession.user.id,
       companyId: null,
@@ -80,38 +85,7 @@ export default async function MasterNewCompanyPage() {
       formatted.addressZip,
     ].filter(Boolean).join(", ");
 
-    // Keep the existing storage structure and creation behavior.
-    const basePrefix = formatted.companyCode!;
-    const folderPaths = [
-      `${basePrefix}/.keep`,
-      `${basePrefix}/logos/.keep`,
-      `${basePrefix}/jobs/.keep`,
-      `${basePrefix}/documents/.keep`,
-    ];
-    for (const path of folderPaths) {
-      const { error } = await supabaseServer.storage
-        .from("companies")
-        .upload(path, new Blob([""]), { upsert: true });
-      if (error) throw new Error(`Failed to initialize company storage: ${error.message}`);
-    }
-
-    const file = formData.get("logo") as File | null;
-    let logoUrl: string | null = null;
-    if (file && file.size > 0) {
-      const filePath = `${basePrefix}/logos/logo.png`;
-      const { error: uploadError } = await supabaseServer.storage
-        .from("companies")
-        .upload(filePath, file, { upsert: true });
-      if (uploadError) throw new Error(`Logo upload failed: ${uploadError.message}`);
-
-      const { data: signed, error: signedError } = await supabaseServer.storage
-        .from("companies")
-        .createSignedUrl(filePath, 60 * 60 * 24 * 365);
-      if (signedError || !signed?.signedUrl) throw new Error("Unable to create company logo URL.");
-      logoUrl = signed.signedUrl;
-    }
-
-    await prisma.company.create({
+    const created = await prisma.company.create({
       data: {
         name: formatted.name!,
         companyCode: formatted.companyCode!,
@@ -140,10 +114,46 @@ export default async function MasterNewCompanyPage() {
         companyContactName: formatted.companyContactName,
         companyContactPhone: formatted.companyContactPhone,
         companyContactEmail: formatted.companyContactEmail,
-        logoUrl,
+        logoUrl: null,
       },
     });
 
+        // Keep the existing storage structure and creation behavior.
+    const basePrefix = created.companyCode;
+    const folderPaths = [
+      `${basePrefix}/.keep`,
+      `${basePrefix}/logos/.keep`,
+      `${basePrefix}/jobs/.keep`,
+      `${basePrefix}/documents/.keep`,
+    ];
+    for (const path of folderPaths) {
+      const { error } = await supabaseServer.storage
+        .from("companies")
+        .upload(path, new Blob([""]), { upsert: true });
+      if (error) throw new Error(`Failed to initialize company storage: ${error.message}`);
+    }
+
+    const file = formData.get("logo") as File | null;
+    let logoUrl: string | null = null;
+    if (file && file.size > 0) {
+      if (!(file instanceof File) || file.size>3*1024*1024)throw new Error("Logo must be under 3 MB.");
+      verifyImage(Buffer.from(await file.arrayBuffer()),file.type,3*1024*1024);
+      await requirePrivateCompanyStorage();
+      const filePath = `${basePrefix}/logos/logo.png`;
+      const { error: uploadError } = await supabaseServer.storage
+        .from("companies")
+        .upload(filePath, file, { upsert: true });
+      if (uploadError) throw new Error(`Logo upload failed: ${uploadError.message}`);
+
+      const { data: signed, error: signedError } = await supabaseServer.storage
+        .from("companies")
+        .createSignedUrl(filePath, 60 * 60 * 24 * 365);
+      if (signedError || !signed?.signedUrl) throw new Error("Unable to create company logo URL.");
+      logoUrl = signed.signedUrl;
+    }
+
+
+    if (logoUrl) await prisma.company.update({where:{id:created.id},data:{logoUrl}});
     redirect("/master/companies");
   }
 

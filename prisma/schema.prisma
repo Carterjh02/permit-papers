@@ -19,6 +19,7 @@ model Company {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   businessTaxReceipt String?
+  nextJobNumber Int @default(1)
 
   // Address
   addressCity   String?
@@ -89,6 +90,8 @@ model User {
   companyId       String?
   createdAt       DateTime          @default(now())
   activeCompanyId String?
+  authVersion Int @default(0)
+  policyVersion String?
   email           String?
   company         Company?          @relation(fields: [companyId], references: [id])
   preferences     UserPreferences?
@@ -374,6 +377,9 @@ model CompanyDocumentRequest {
   documentFormat String
   status String @default("SUBMITTED")
   fee Decimal? @db.Decimal(10, 2)
+  quoteAcceptedFee Decimal? @db.Decimal(10, 2)
+  quoteAcceptedAt DateTime?
+  quoteAcceptedById String?
   paymentStatus String @default("UNPAID")
   reviewNote String @default("")
   mappings Json
@@ -387,4 +393,37 @@ model CompanyDocumentRequest {
   approvedTemplate FormTemplate? @relation(fields: [approvedTemplateId], references: [id], onDelete: Restrict)
   @@index([companyId, status])
   @@index([status, createdAt])
+}
+
+// Immutable agreement events are separate from the account (retention reviewed
+// independently if an account is closed/deleted).
+model PolicyAcceptance {
+  id String @id @default(cuid())
+  userId String
+  companyId String?
+  version String
+  acceptedAt DateTime @default(now())
+  @@unique([userId, version])
+}
+
+model PrivacyRequest {
+  id String @id @default(cuid())
+  userId String
+  companyId String?
+  type String
+  status String @default("RECEIVED")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  reviewedById String?
+  reviewedAt DateTime?
+  @@index([companyId, createdAt])
+  @@index([status, createdAt])
+}
+
+// Keyed, expiring counters shared by serverless instances; no raw IP or username.
+model SecurityThrottle {
+  key String @id
+  count Int
+  expiresAt DateTime
+  @@index([expiresAt])
 }

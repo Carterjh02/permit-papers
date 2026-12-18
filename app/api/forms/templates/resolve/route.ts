@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { prisma } from "@/lib/prisma";
 import { downloadTemplate, readPdfFields, registerTemplate, templateSource, templateWhere } from "@/lib/documents/templateStorage";
 
@@ -9,7 +9,7 @@ import { canonicalKeys } from "@/lib/documents/canonicalData";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   try {
     const body = await req.json();

@@ -1,5 +1,6 @@
 "use server";
 
+import {requireMasterPage} from "@/lib/security/session";
 import { prisma } from "@/lib/prisma";
 
 interface PageProps {
@@ -7,6 +8,7 @@ interface PageProps {
 }
 
 export default async function CompanyViewPage({ params }: PageProps) {
+  await requireMasterPage();
   const { id } = await params;
 
   if (!id) {

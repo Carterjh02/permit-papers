@@ -2,79 +2,17 @@
 
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
+import {verifyImage} from "@/lib/security/files";
+import {requirePrivateCompanyStorage} from "@/lib/documents/privateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { formatCompanyFields } from "@/lib/utils/formatters";
 import { loadPreferences } from "@/lib/preferences/loadPreferences";
 import type { FormattingPreferences } from "@/lib/utils/formatters";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
-
-async function listAllFiles(prefix: string): Promise<string[]> {
-  const files: string[] = [];
-
-  async function walk(path: string) {
-    const { data, error } = await supabaseServer.storage
-      .from("companies")
-      .list(path);
-
-    if (error || !data) return;
-
-    for (const item of data) {
-      if (item.name === ".keep") continue;
-
-      if (item.metadata?.size) {
-        files.push(`${path}/${item.name}`);
-      } else {
-        await walk(`${path}/${item.name}`);
-      }
-    }
-  }
-
-  await walk(prefix);
-  return files;
-}
-
-async function migrateCompanyStorage(oldCode: string, newCode: string) {
-  if (!oldCode || !newCode || oldCode === newCode) return;
-
-  const oldBase = `companies/${oldCode}`;
-  const newBase = `companies/${newCode}`;
-
-  const newFolders = [
-    `${newBase}/.keep`,
-    `${newBase}/logos/.keep`,
-    `${newBase}/jobs/.keep`,
-  ];
-
-  for (const path of newFolders) {
-    await supabaseServer.storage
-      .from("companies")
-      .upload(path, new Blob([""]), { upsert: true });
-  }
-
-  const allFiles = await listAllFiles(oldBase);
-
-  for (const oldPath of allFiles) {
-    const relative = oldPath.replace(`${oldBase}/`, "");
-    const newPath = `${newBase}/${relative}`;
-
-    const { data: fileData } = await supabaseServer.storage
-      .from("companies")
-      .download(oldPath);
-
-    if (!fileData) continue;
-
-    await supabaseServer.storage
-      .from("companies")
-      .upload(newPath, fileData, { upsert: true });
-
-    await supabaseServer.storage.from("companies").remove([oldPath]);
-  }
-}
+import { getVerifiedSession } from "@/lib/security/session";
 
 export async function updateCompanyAction(formData: FormData) {
   const companyId = formData.get("company_id") as string;
-  const existingCompanyCode = formData.get("existing_company_code") as string;
+
 
   const raw = {
     name: formData.get("company_name") as string | undefined,
@@ -107,21 +45,17 @@ export async function updateCompanyAction(formData: FormData) {
   };
 
   // Fetch session again inside the server action
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
-  if (!raw.name?.trim() || !raw.companyCode) {
-    throw new Error("Company name and code are required.");
-  }
-  if (!/^[a-zA-Z0-9_-]+$/.test(raw.companyCode)) {
-    throw new Error("Company code may contain only letters, numbers, hyphens, and underscores.");
-  }
+  if (!raw.name?.trim() || raw.name.length > 150) throw new Error("Enter a valid company name.");
   
   // Fetch the company again inside the server action
   const company = await prisma.company.findUnique({
     where: { id: companyId },
   });
   if (!company) throw new Error("Company not found");
+  if (raw.companyCode !== company.companyCode) throw new Error("Company code is immutable; contact support for a verified storage migration.");
   
   // Now load preferences
   const prefs = await loadPreferences({
@@ -149,36 +83,15 @@ export async function updateCompanyAction(formData: FormData) {
     .filter(Boolean)
     .join(", ");
 
-  const codeChanged =
-    existingCompanyCode &&
-    formatted.companyCode &&
-    existingCompanyCode !== formatted.companyCode;
-
-  if (codeChanged) {
-    if (await prisma.companyDocumentRequest.count({where: {companyId}})) throw new Error("Company code cannot change while document requests or approved versions exist. A storage migration is required.");
-    await migrateCompanyStorage(existingCompanyCode, formatted.companyCode!);
-  }
-
-  const basePrefix = `${formatted.companyCode}`;
+  const basePrefix = company.companyCode;
   const logoPath = `${basePrefix}/logos/logo.png`;
-
-  const folders = [
-    `${basePrefix}/.keep`,
-    `${basePrefix}/logos/.keep`,
-    `${basePrefix}/jobs/.keep`,
-    `${basePrefix}/documents/.keep`,
-  ];
-
-  if (codeChanged) {
-    for (const path of folders) {
-      await supabaseServer.storage.from("companies").upload(path, new Blob([""]), { upsert: true });
-    }
-  }
-
   const file = formData.get("logo") as File | null;
   let logoUrl: string | null = company.logoUrl;
 
   if (file && file.size > 0) {
+      if (!(file instanceof File) || file.size>3*1024*1024)throw new Error("Logo must be under 3 MB.");
+      verifyImage(Buffer.from(await file.arrayBuffer()),file.type,3*1024*1024);
+      await requirePrivateCompanyStorage();
     const { error: uploadError } = await supabaseServer.storage
       .from("companies")
       .upload(logoPath, file, { upsert: true });
@@ -197,7 +110,7 @@ export async function updateCompanyAction(formData: FormData) {
     where: { id: companyId },
     data: {
       name: raw.name,
-      companyCode: raw.companyCode,
+
       email: formatted.email,
       phone: formatted.phone,
       address: formattedAddress,
@@ -231,15 +144,10 @@ export async function updateCompanyAction(formData: FormData) {
 }
 
 export async function deleteCompanyAction(formData: FormData) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
-  const companyId = formData.get("company_id") as string;
-
-  await prisma.company.delete({
-    where: { id: companyId },
-  });
-
-  redirect("/master/companies");
+  void formData;
+  throw new Error("Company deletion requires a verified privacy request and storage cleanup. Use Privacy Requests in the master dashboard.");
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 import type { Prisma } from "@prisma/client";
 import {
   Building2,
@@ -13,7 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import "./master-companies.css";
 
 interface PageProps {
@@ -29,7 +29,7 @@ const PAGE_SIZE = 20;
 type CompanySort = "name" | "createdAt";
 
 export default async function MasterCompaniesPage({ searchParams }: PageProps) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 

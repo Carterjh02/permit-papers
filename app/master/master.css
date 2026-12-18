@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Roboto:wght@400;600&family=Georgia&family=Times+New+Roman&display=swap");
 
 /* =========================================================
    DASHBOARD THEME SYSTEM
@@ -291,7 +290,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 [data-font="source-sans"] {
-  --font-family: "Source Sans Pro", sans-serif;
+  --font-family: "Source Sans 3", sans-serif;
 }
 
 /* ---------- Navigation Bar ---------- */

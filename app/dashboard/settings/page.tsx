@@ -1332,6 +1332,7 @@ export default function DashboardSettingsPage() {
             href={`/dashboard/users/${session.user.id}/edit`}
             buttonLabel="Edit My Account"
           />
+          <SettingsLinkContent description="Review policies, export company records if authorized, or request permanent deletion." href="/privacy-requests" buttonLabel="Privacy & Data Requests" />
         </SettingsCard>
       )}
 

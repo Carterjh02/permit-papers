@@ -2,11 +2,9 @@ import { prisma } from "@/lib/prisma";
 
 import { redirect } from "next/navigation";
 
-import { getServerSession } from "next-auth";
+import { getVerifiedSession } from "@/lib/security/session";
 
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
-
-import bcrypt from "bcryptjs";
+import { createAccount } from "@/lib/security/accounts";
 
 import UserPageHero from "../UserPageHero";
 
@@ -17,7 +15,7 @@ import UserAccountForm from "../UserAccountForm";
 // ============================================================
 
 export default async function AdminNewUserPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
 
   if (!session?.user) {
     redirect("/login");
@@ -61,7 +59,7 @@ export default async function AdminNewUserPage() {
   async function createUser(formData: FormData) {
     "use server";
 
-    const current = await getServerSession(authOptions);
+    const current = await getVerifiedSession();
 
     if (!current?.user) {
       redirect("/login");
@@ -93,57 +91,8 @@ export default async function AdminNewUserPage() {
       formData.get("confirmPassword") ?? ""
     );
 
-    // ========================================================
-    // VALIDATION
-    // ========================================================
-
-    if (!username) {
-      throw new Error(
-        "Username is required."
-      );
-    }
-
-    if (password.length < 6) {
-      throw new Error(
-        "Password must contain at least 6 characters."
-      );
-    }
-
-    if (password !== confirmPassword) {
-      throw new Error(
-        "Passwords do not match."
-      );
-    }
-
-    // ========================================================
-    // PASSWORD HASH
-    // ========================================================
-
-    const passwordHash = await bcrypt.hash(
-      password,
-      10
-    );
-
-    // ========================================================
-    // CREATE USER
-    // ========================================================
-
-    await prisma.user.create({
-      data: {
-        username,
-        email,
-        passwordHash,
-
-        role: "user",
-
-        companyId:
-          current.user.companyId,
-
-        activeCompanyId:
-          current.user.companyId,
-      },
-    });
-
+    if (password !== confirmPassword) throw new Error("Passwords do not match.");
+    await createAccount(current.user, {username,email,password,role:formData.get("role"),companyId:current.user.companyId});
     redirect("/dashboard/users");
   }
 

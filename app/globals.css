@@ -76,3 +76,6 @@ select:focus {
 .page-container {
   @apply max-w-7xl mx-auto p-6;
 }
+
+/* Visible keyboard focus without altering mouse navigation. */
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible {outline: 3px solid #2563eb;outline-offset: 3px;}

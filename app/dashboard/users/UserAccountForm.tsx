@@ -120,7 +120,7 @@ function PasswordField({
           name={name}
           type={visible ? "text" : "password"}
           required={required}
-          minLength={6}
+          minLength={8}
           autoComplete="new-password"
           placeholder={placeholder}
           className="ppu-input"
@@ -194,11 +194,11 @@ export default function UserAccountForm({
     // New accounts require a password.
     // Edited accounts may leave both fields blank.
 
-    if (!editing && password.length < 6) {
+    if (!editing && password.length < 8) {
       event.preventDefault();
 
       setError(
-        "Password must contain at least 6 characters."
+        "Password must contain at least 8 characters."
       );
 
       return;
@@ -246,6 +246,8 @@ export default function UserAccountForm({
             value={user.id}
           />
         )}
+
+        {!editing && <div className="ppu-form-field"><label htmlFor="role">Company role</label><select className="ppu-input" name="role" id="role" defaultValue="user" required><option value="user">User</option><option value="admin">Administrator</option></select><p className="ppu-field-description">Administrators can manage company users, company settings and permanently delete jobs.</p></div>}
 
         {/* FORM HEADER */}
 
@@ -397,7 +399,7 @@ export default function UserAccountForm({
               <p>
                 New users receive standard access to
                 your company. Passwords must contain
-                at least 6 characters.
+                at least 8 characters.
               </p>
 
             </div>

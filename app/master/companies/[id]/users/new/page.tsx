@@ -1,5 +1,6 @@
 "use server";
 
+import {requireMasterPage} from "@/lib/security/session";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 
@@ -10,6 +11,7 @@ interface PageProps {
 }
 
 export default async function MasterCreateUserPage({ params }: PageProps) {
+  await requireMasterPage();
   const { id } = await params;
 
   const company = await prisma.company.findUnique({

@@ -4,9 +4,7 @@ import { prisma } from "@/lib/prisma";
 
 import { redirect } from "next/navigation";
 
-import { getServerSession } from "next-auth";
-
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
 
 import bcrypt from "bcryptjs";
 
@@ -17,7 +15,7 @@ import bcrypt from "bcryptjs";
 export async function updateUserAction(
   formData: FormData
 ) {
-  const current = await getServerSession(authOptions);
+  const current = await getVerifiedSession();
 
   if (!current?.user) {
     redirect("/login");
@@ -60,7 +58,7 @@ export async function updateUserAction(
   const isCompanyAdmin =
     current.user.role === "admin" &&
     !!current.user.companyId &&
-    target.companyId === current.user.companyId;
+    target.companyId === current.user.companyId && target.role.toLowerCase() !== "master";
 
   const isSelf =
     current.user.role === "user" &&
@@ -93,7 +91,7 @@ export async function updateUserAction(
     formData.get("confirmPassword") ?? ""
   );
 
-  if (!username) {
+  if (!username || username.length < 3 || username.length > 120 || (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
     throw new Error(
       "Username is required."
     );
@@ -107,6 +105,7 @@ export async function updateUserAction(
     username: string;
     email: string | null;
     passwordHash?: string;
+    authVersion?: {increment:number};
   } = {
     username,
     email,
@@ -117,9 +116,9 @@ export async function updateUserAction(
   // ==========================================================
 
   if (password.length > 0) {
-    if (password.length < 6) {
+    if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
       throw new Error(
-        "Password must contain at least 6 characters."
+        "Password must contain 8 to 72 UTF-8 bytes."
       );
     }
 
@@ -130,7 +129,8 @@ export async function updateUserAction(
     }
 
     updateData.passwordHash =
-      await bcrypt.hash(password, 10);
+      await bcrypt.hash(password, 12);
+    updateData.authVersion = {increment:1};
   } else if (confirmPassword.length > 0) {
     throw new Error(
       "Please enter a new password."
@@ -164,7 +164,7 @@ export async function updateUserAction(
 export async function deleteUserAction(
   formData: FormData
 ) {
-  const current = await getServerSession(authOptions);
+  const current = await getVerifiedSession();
 
   if (!current?.user) {
     redirect("/login");
@@ -199,12 +199,13 @@ export async function deleteUserAction(
     select: {
       id: true,
       companyId: true,
+      role:true,
     },
   });
 
   if (
     !target ||
-    target.companyId !== current.user.companyId
+    target.companyId !== current.user.companyId || target.role.toLowerCase() === "master"
   ) {
     throw new Error(
       "User not found or access denied."
@@ -215,12 +216,13 @@ export async function deleteUserAction(
   // DELETE
   // ==========================================================
 
-  await prisma.user.delete({
-    where: {
-      id: target.id,
-      companyId: current.user.companyId,
-    },
+  await prisma.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT "id" FROM "Company" WHERE "id" = ${current.user.companyId} FOR UPDATE`;
+    const admins=await tx.user.count({where:{companyId:current.user.companyId,role:{equals:"admin",mode:"insensitive"}}});
+    if (target.role.toLowerCase()==="admin" && admins<=1) throw new Error("The last company administrator cannot be deleted.");
+    await tx.userPreferences.deleteMany({where:{userId:target.id}});
+    await tx.tutorialProgress.deleteMany({where:{userId:target.id}});
+    await tx.user.delete({where:{id:target.id,companyId:target.companyId}});
   });
-
   redirect("/dashboard/users");
 }

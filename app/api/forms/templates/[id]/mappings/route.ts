@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { prisma } from "@/lib/prisma";
 
 export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   const { id } = await context.params;
   const mappings = await prisma.formFieldMapping.findMany({ where: { templateId: id } });
@@ -12,7 +12,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
 }
 
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   const { id } = await context.params;
   const body = await req.json();

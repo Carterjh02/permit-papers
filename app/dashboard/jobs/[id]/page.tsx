@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -16,13 +16,14 @@ import {
 } from "../serverActions";
 import type { JobDocument } from "@prisma/client";
 import { templateSource } from "@/lib/documents/templateStorage";
+import {requirePrivateCompanyStorage} from "@/lib/documents/privateStorage";
 import { supabaseServer } from "@/lib/supabaseServer";
 
 interface PageProps { params: Promise<{ id: string }> }
 
 export default async function JobEditPage({ params }: PageProps) {
   const { id } = await params;
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session) redirect("/login");
 
   const user = session.user;
@@ -33,12 +34,12 @@ export default async function JobEditPage({ params }: PageProps) {
   if (!job) notFound();
 
   const allowed = user.role === "master" ||
-    user.companyId === job.companyId ||
-    user.activeCompanyId === job.companyId;
+    user.companyId === job.companyId;
   if (!allowed) redirect("/dashboard");
 
   let freshSnippetUrl: string | null = null;
-  if (job.snippetPath) {
+  if (job.snippetPath && job.snippetPath.startsWith(`${job.company.companyCode}/jobs/${job.jobNumber}/`)) {
+    await requirePrivateCompanyStorage();
     const { data } = await supabaseServer.storage
       .from("companies")
       .createSignedUrl(job.snippetPath, 60 * 60);
@@ -47,6 +48,7 @@ export default async function JobEditPage({ params }: PageProps) {
 
   let freshSketchUrl: string | null = null;
   if (job.paSketchPath && job.paSketchPath.startsWith(`${job.company.companyCode}/jobs/${job.jobNumber}/`)) {
+    await requirePrivateCompanyStorage();
     const { data } = await supabaseServer.storage.from("companies").createSignedUrl(job.paSketchPath, 3600);
     freshSketchUrl = data?.signedUrl ?? null;
   }
@@ -105,13 +107,13 @@ export default async function JobEditPage({ params }: PageProps) {
         </div>
         <div className="pp-hero-buttons">
           <Link href="/dashboard" className="pp-btn-outline pp-hero-back"><ArrowLeft size={18} /> Back to Jobs</Link>
-          <DeleteJobButton
+          {user.role==="admin" && <DeleteJobButton
             jobNumber={job.jobNumber}
             action={async () => {
               "use server";
               await deleteJobAction(job.id);
             }}
-          />
+          />}
         </div>
       </div>
 

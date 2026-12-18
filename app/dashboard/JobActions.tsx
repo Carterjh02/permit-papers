@@ -21,11 +21,13 @@ import { deleteJobAction } from "@/app/dashboard/jobs/serverActions";
 interface JobActionsProps {
   jobId: string;
   jobNumber: number;
+  canDelete: boolean;
 }
 
 export default function JobActions({
   jobId,
   jobNumber,
+  canDelete,
 }: JobActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -204,7 +206,7 @@ export default function JobActions({
               Edit Job
             </Link>
 
-            <button
+            {canDelete && <button
               type="button"
               role="menuitem"
               className="pp-row-action-item pp-row-action-danger"
@@ -215,7 +217,7 @@ export default function JobActions({
             >
               <Trash2 size={16} />
               Delete Job
-            </button>
+            </button>}
 
           </div>,
           document.body

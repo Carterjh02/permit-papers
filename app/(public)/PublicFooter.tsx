@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {LEGAL_LINKS} from "@/lib/legal/constants";
 
 // ============================================================
 // FOOTER NAVIGATION
@@ -236,9 +237,7 @@ export default function PublicFooter() {
             All rights reserved.
           </p>
 
-          <p>
-            Building Permits Made Easy
-          </p>
+          <nav aria-label="Legal policies" className="flex flex-wrap gap-x-4 gap-y-2">{LEGAL_LINKS.map(link=><Link key={link.href} href={link.href} className="text-[#b9c9df] hover:text-white underline">{link.label}</Link>)}</nav>
         </div>
 
       </div>

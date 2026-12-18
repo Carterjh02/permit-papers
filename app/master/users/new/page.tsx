@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "next-auth";
-import bcrypt from "bcryptjs";
+import { getVerifiedSession } from "@/lib/security/session";
+import { createAccount } from "@/lib/security/accounts";
 import { Prisma } from "@prisma/client";
 import { ArrowLeft, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+
 import { MasterNewUserFields } from "../MasterUserFields";
 import "../master-users.css";
 
 export default async function MasterNewUserPage() {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (!session?.user) redirect("/login");
   if (session.user.role !== "master") redirect("/dashboard");
 
@@ -23,7 +23,7 @@ export default async function MasterNewUserPage() {
 
   async function createUser(formData: FormData) {
     "use server";
-    const currentSession = await getServerSession(authOptions);
+    const currentSession = await getVerifiedSession();
     if (!currentSession?.user || currentSession.user.role !== "master") {
       redirect("/login");
     }
@@ -35,36 +35,11 @@ export default async function MasterNewUserPage() {
     const submittedRole = String(formData.get("role") ?? "");
     const companyId = String(formData.get("companyId") ?? "").trim() || null;
 
-    if (!username) throw new Error("Username is required.");
-    if (password.length < 6) throw new Error("Password must contain at least 6 characters.");
     if (password !== confirmPassword) throw new Error("Passwords do not match.");
-    if (!["master", "admin", "user"].includes(submittedRole)) {
-      throw new Error("Invalid user role.");
-    }
-    if (submittedRole !== "master" && !companyId) {
-      throw new Error("Admin and User accounts require a company.");
-    }
-    if (companyId) {
-      const company = await prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
-      if (!company) throw new Error("The selected company does not exist.");
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
     try {
-      await prisma.user.create({
-        data: {
-          username,
-          passwordHash,
-          role: submittedRole,
-          email,
-          companyId,
-          activeCompanyId: companyId,
-        },
-      });
+      await createAccount(currentSession.user,{username,email,password,role:submittedRole,companyId},true);
     } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new Error("Username already exists. Choose another.");
-      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Username already exists. Choose another.");
       throw error;
     }
     redirect("/master/users");

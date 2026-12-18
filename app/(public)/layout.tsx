@@ -66,7 +66,7 @@ export default function PublicLayout({
 
       <div className="public-shell flex-1">
 
-        <main className="public-content">
+        <main id="main-content" tabIndex={-1} className="public-content">
 
           {children}
 

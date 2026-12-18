@@ -175,7 +175,7 @@ export default function MasterCompanyForm({
             <div className="mc-stack">
               <Field name="company_name" label="Company Name" value={company?.name} required />
               <div className="mc-grid mc-grid-2">
-                <Field name="company_code" label="Company Code" value={company?.companyCode} required />
+                <Field name="company_code" label="Company Code" value={company?.companyCode} required readOnly={editing} />
                 <Field name="businessTaxReceipt" label="Business Tax Receipt" value={company?.businessTaxReceipt} />
               </div>
               <div className="mc-grid mc-grid-2">

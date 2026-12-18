@@ -10,12 +10,14 @@ export default function EnterPortalButton({ companyId }: Props) {
   const router = useRouter();
 
   async function handleEnter() {
-    await fetch("/api/master/set-active-company", {
-      method: "POST",
+    const res = await fetch("/api/master/set-active-company", {
+      method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({ companyId }),
     });
 
+    if (!res.ok) { alert("Could not enter company portal."); return; }
     router.push("/dashboard");
+    router.refresh();
   }
 
   return (

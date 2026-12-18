@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { prisma } from "@/lib/prisma";
 import { supabaseServer } from "@/lib/supabaseServer";
 import { cleanStoragePath, templateWhere, type TemplateBucket } from "@/lib/documents/templateStorage";
@@ -22,7 +22,7 @@ async function descendants(bucket: TemplateBucket, folder: string): Promise<stri
 }
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   try {
     const { bucket, paths, folder } = await req.json();

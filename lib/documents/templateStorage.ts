@@ -34,6 +34,7 @@ export function templateWhere(bucket: TemplateBucket, path: string): Prisma.Form
   };
 }
 export async function readPdfFields(bytes: Uint8Array) {
+  if(bytes.length<5 || bytes.length>10*1024*1024 || Buffer.from(bytes.subarray(0,5)).toString("ascii")!=="%PDF-")throw new Error("Choose a valid PDF under 10 MB.");
   const pdf = await PDFDocument.load(bytes);
   return pdf.getForm().getFields().map(field => field.getName());
 }

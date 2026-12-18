@@ -8,6 +8,8 @@ declare module "next-auth" {
     role: "user" | "admin" | "master";
     companyId: string | null;
     activeCompanyId: string | null;
+    authVersion: number;
+    policyAccepted: boolean;
   }
 
   interface Session extends DefaultSession {
@@ -22,5 +24,7 @@ declare module "next-auth/jwt" {
     role?: "user" | "admin" | "master";
     companyId?: string | null;
     activeCompanyId?: string | null;
+    authVersion?: number;
+    policyAccepted?: boolean;
   }
 }

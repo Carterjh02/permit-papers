@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/auth-options";
+import { getVerifiedSession } from "@/lib/security/session";
+
 import { supabaseServer } from "@/lib/supabaseServer";
 import { cleanStoragePath, readPdfFields, registerTemplate, downloadTemplate } from "@/lib/documents/templateStorage";
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+  const session = await getVerifiedSession();
   if (session?.user.role !== "master") return NextResponse.json({ error: "Master access required." }, { status: 403 });
   try {
     const form = await req.formData();
@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     if (bucket === "companies") return NextResponse.json({ error: "Company uploads must use Document Requests (direct master upload)." }, { status: 400 });
     const folder = bucket === "templates" && path.endsWith("/.keep") && file.size === 0;
     if (!folder && !path.toLowerCase().endsWith(".pdf")) throw new Error("Only PDF files are supported.");
+    if(file.size>10*1024*1024)throw new Error("PDF must be under 10 MB.");
     const bytes = Buffer.from(await file.arrayBuffer());
     const fields = folder ? [] : await readPdfFields(bytes);
     // Do not silently overwrite a different source or invalidate saved mappings.

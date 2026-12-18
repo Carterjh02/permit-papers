@@ -635,3 +635,9 @@
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
+/* Legal pages: readable hierarchy, comfortable measure and accessible links. */
+.pp-legal-content h2 {font-size:1.35rem;font-weight:700;color:#0a1737;margin:1.8rem 0 .55rem;}
+.pp-legal-content p {margin:.8rem 0;}
+.pp-legal-content ul {list-style:disc;padding-left:1.7rem;margin:.7rem 0;}
+.pp-legal-content li {margin:.45rem 0;}
+.pp-legal-content a {color:#0055c8;text-decoration:underline;}
